@@ -1,5 +1,6 @@
 """Compare indexing settings on dev, evaluate the selected setting once on held-out sequences."""
 import csv
+import argparse
 import time
 from pathlib import Path
 from collections import defaultdict
@@ -67,6 +68,39 @@ def main():
     print("Held-out:",rows[-3:])
 
 
+def compare(data, output):
+    """Ablate the singleton rule on identical detections and list metrics by split."""
+    with (data / "truth.csv").open(encoding="utf-8") as f:
+        truth = [dict(r, start=float(r["start"]), end=float(r["end"])) for r in csv.DictReader(f)]
+    net = Detector()
+    rows = []
+    for split in sorted({r["split"] for r in truth}):
+        target = [r for r in truth if r["split"] == split]
+        predictions = {"baseline": [], "confirmed": []}
+        for video in sorted({r["video"] for r in target}):
+            samples, duration = analyze(data / video, net, hz=1)
+            for mode, threshold in (("baseline", 0), ("confirmed", .5)):
+                clips = segments(samples, duration, hz=1, misses=0, singleton_confidence=threshold)
+                predictions[mode].extend(dict(clip, video=video) for clip in clips)
+        for mode, clips in predictions.items():
+            for label in ("all", "person", "car"):
+                selected = [s for s in clips if label == "all" or s["label"] == label]
+                actual = [s for s in target if label == "all" or s["label"] == label]
+                rows.append(dict(split=split, mode=mode, label=label, **metrics(selected, actual)))
+    with output.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    print(output.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compare", type=Path, help="directory containing MP4s and truth.csv")
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "comparison.csv")
+    args = parser.parse_args()
+    if args.compare:
+        compare(args.compare, args.out)
+    else:
+        main()
 

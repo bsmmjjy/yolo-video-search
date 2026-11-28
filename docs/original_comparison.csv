@@ -1,0 +1,13 @@
+split,mode,label,truth,predicted,matched,precision,recall,f1,start_mae
+dev,baseline,all,5,4,3,0.75,0.6,0.6666666666666666,1.0
+dev,baseline,person,2,1,0,0.0,0.0,0.0,
+dev,baseline,car,3,3,3,1.0,1.0,1.0,1.0
+dev,confirmed,all,5,4,3,0.75,0.6,0.6666666666666666,1.0
+dev,confirmed,person,2,1,0,0.0,0.0,0.0,
+dev,confirmed,car,3,3,3,1.0,1.0,1.0,1.0
+test,baseline,all,5,7,2,0.2857142857142857,0.4,0.3333333333333333,0.0
+test,baseline,person,2,3,1,0.3333333333333333,0.5,0.4,0.0
+test,baseline,car,3,4,1,0.25,0.3333333333333333,0.2857142857142857,0.0
+test,confirmed,all,5,4,2,0.5,0.4,0.4444444444444444,0.0
+test,confirmed,person,2,2,1,0.5,0.5,0.5,0.0
+test,confirmed,car,3,2,1,0.5,0.3333333333333333,0.4,0.0

@@ -41,19 +41,16 @@ class Detector:
         return output
 
 
-def analyze(path, detector, hz=2, confidence=0.25):
-    """Sample using decoded timestamps; return time, boxes and bounded JPEG previews."""
+def scan_video(path, detector, hz, consume, confidence=0.25):
+    """Deliver one sample at a time and return the decoded video duration."""
     cap = cv2.VideoCapture(str(path))
-    samples, next_t, last_t = [], 0.0, -1.0
+    next_t, last_t = 0.0, -1.0
     try:
         fps = cap.get(cv2.CAP_PROP_FPS)
         if not cap.isOpened() or fps <= 0 or hz <= 0:
             raise ValueError("视频无法解码或帧率无效")
         i = 0
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
+        while cap.grab():
             t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
             if t <= last_t:
                 t = max(last_t + 1/fps, i/fps)
@@ -61,6 +58,9 @@ def analyze(path, detector, hz=2, confidence=0.25):
             i += 1
             if t + 0.00001 < next_t:
                 continue
+            ok, frame = cap.retrieve()
+            if not ok:
+                raise ValueError(f"无法解码 {t:.2f} 秒处的视频帧")
             next_t = (int((t + 0.00001) * hz) + 1) / hz
             hits = detector.predict(frame, confidence)
             thumb = None
@@ -72,10 +72,17 @@ def analyze(path, detector, hz=2, confidence=0.25):
                 h,w = frame.shape[:2]
                 preview = cv2.resize(frame, (480,max(1,round(h*480/w))))
                 thumb = cv2.imencode(".jpg", preview)[1].tobytes()
-            samples.append((t, hits, thumb))
-        if not samples:
+            consume((t, hits, thumb))
+        if i == 0:
             raise ValueError("视频中没有可解码的帧")
-        return samples, last_t + 1/fps
+        return last_t + 1/fps
     finally:
         cap.release()
+
+
+def analyze(path, detector, hz=2, confidence=0.25):
+    """Collect samples for experiments that reuse detections across settings."""
+    samples = []
+    duration = scan_video(path, detector, hz, samples.append, confidence)
+    return samples, duration
 

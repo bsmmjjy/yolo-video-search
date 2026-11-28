@@ -25,6 +25,24 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(metrics([clip,clip],[clip])["precision"],0.5)
         self.assertEqual(metrics([],[])["matched"],0)
 
+    def test_each_class_keeps_its_own_peak(self):
+        box = (0, 0, 10, 10)
+        frames = [(0, [("person", .8, box), ("car", .6, box)], b"first"),
+                  (.5, [("person", .7, box), ("car", .9, box)], b"second")]
+        result = {s["label"]: s for s in segments(frames, .8, 2)}
+        self.assertEqual(result["car"]["thumb"], b"second")
+        self.assertEqual(result["person"]["thumb"], b"first")
+        self.assertEqual(result["car"]["end"], .8)
+
+    def test_weak_singleton_requires_another_sample(self):
+        box = (0, 0, 10, 10)
+        frames = [(0, [("car", .4, box), ("car", .45, box), ("person", .5, box)], b"a")]
+        result = segments(frames, .5, 2)
+        self.assertEqual([s["label"] for s in result], ["person"])
+        frames.append((.5, [("car", .3, box)], b"b"))
+        result = segments(frames, 1, 2)
+        self.assertEqual([s["label"] for s in result], ["car", "person"])
+
     def test_import_rebuild_and_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = connect(tmp)
@@ -32,11 +50,14 @@ class ProjectTests(unittest.TestCase):
                 key = ingest(db,tmp,"same.mp4",io.BytesIO(b"one"))
                 self.assertEqual(key,ingest(db,tmp,"changed-name.mp4",io.BytesIO(b"one")))
                 self.assertNotEqual(key,ingest(db,tmp,"same.mp4",io.BytesIO(b"two")))
-                with patch("storage.analyze",return_value=([sample(0)],0.5)):
+                def scan(path, detector, hz, consume):
+                    consume(sample(0))
+                    return 0.5
+                with patch("storage.scan_video",side_effect=scan):
                     build(db,key,None,2,1)
                     build(db,key,None,2,1)
                 self.assertEqual(len(search(db,"person")),1)
-                with patch("storage.analyze",side_effect=ValueError("decode")):
+                with patch("storage.scan_video",side_effect=ValueError("decode")):
                     with self.assertRaises(ValueError):
                         build(db,key,None,5,1)
                 self.assertEqual(len(search(db,"person")),1)

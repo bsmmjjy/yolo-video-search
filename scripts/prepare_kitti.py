@@ -17,6 +17,8 @@ LABELS = BASE + "data_tracking_label_2.zip"
 # sequence, first source frame, number of source frames, partition
 CLIPS = [(0, 80, 60, "dev"), (2, 40, 60, "dev"), (3, 0, 60, "dev"),
          (12, 0, 60, "test"), (17, 0, 60, "test"), (18, 0, 60, "test")]
+CHECK_CLIPS = [(1, 100, 80, "check"), (4, 160, 80, "check"), (14, 0, 80, "check"),
+               (5, 0, 80, "blind"), (9, 0, 80, "blind"), (11, 0, 80, "blind")]
 
 
 def get_range(start, length):
@@ -79,7 +81,7 @@ def extract_frame(job):
     path.write_bytes(data)
 
 
-def prepare(cache, out, download_only=False):
+def prepare(cache, out, download_only=False, clips=CLIPS):
     cache.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     label_file = cache / "labels.zip"
@@ -89,7 +91,7 @@ def prepare(cache, out, download_only=False):
         label_file.write_bytes(r.content)
     jobs = []
     with zipfile.ZipFile(RemoteArchive()) as archive:
-        for seq, start, length, _ in CLIPS:
+        for seq, start, length, _ in clips:
             directory = cache / f"{seq:04}"
             directory.mkdir(exist_ok=True)
             for frame in range(start, start + length, 2):
@@ -99,15 +101,15 @@ def prepare(cache, out, download_only=False):
         list(pool.map(extract_frame, jobs))
     if download_only:
         return
-    encode(cache, out)
+    encode(cache, out, clips)
 
 
-def encode(cache, out):
+def encode(cache, out, clips=CLIPS):
     import subprocess
     import imageio_ffmpeg
     truth = []
     with zipfile.ZipFile(cache / "labels.zip") as labels:
-        for seq, start, length, split in CLIPS:
+        for seq, start, length, split in clips:
             name = f"kitti_{seq:04}.mp4"
             frames = list(range(start, start + length, 2))
             args = [imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-y",
@@ -136,8 +138,10 @@ def encode(cache, out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, default=Path(".cache/kitti"))
-    parser.add_argument("--out", type=Path, default=Path("demo"))
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--check-set", action="store_true", help="prepare the separate algorithm comparison set")
     parser.add_argument("--download-only", action="store_true")
     opts = parser.parse_args()
-    prepare(opts.cache, opts.out, opts.download_only)
+    out = opts.out or Path(".cache/check" if opts.check_set else "demo")
+    prepare(opts.cache, out, opts.download_only, CHECK_CLIPS if opts.check_set else CLIPS)
 

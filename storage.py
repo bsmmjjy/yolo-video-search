@@ -4,8 +4,8 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from detector import analyze
-from indexer import segments
+from detector import scan_video
+from indexer import SegmentBuilder
 
 ROOT = Path(__file__).resolve().parent
 
@@ -25,6 +25,11 @@ def connect(home):
          score REAL, peak REAL, thumb BLOB, PRIMARY KEY(video_id,label,start));
        CREATE INDEX IF NOT EXISTS by_label ON clips(label,video_id,start);
     """)
+    # Keep old results searchable while the new segment rule awaits a rebuild.
+    if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+        with db:
+            db.execute("UPDATE videos SET status='待更新' WHERE hz IS NOT NULL")
+            db.execute("PRAGMA user_version=1")
     return db
 
 
@@ -58,8 +63,9 @@ def ingest(db, home, name, stream):
 def build(db, key, detector, hz, misses):
     row = db.execute("SELECT * FROM videos WHERE id=?", (key,)).fetchone()
     try:
-        samples, duration = analyze(row["path"], detector, hz)
-        records = segments(samples, duration, hz, misses)
+        builder = SegmentBuilder(hz, misses)
+        duration = scan_video(row["path"], detector, hz, builder.add)
+        records = builder.finish(duration)
         with db:
             db.execute("DELETE FROM clips WHERE video_id=?", (key,))
             db.executemany("INSERT INTO clips VALUES(?,?,?,?,?,?,?)",
