@@ -8,6 +8,7 @@ import numpy as np
 
 from evaluate import metrics
 from detector import scan_video
+from pedestrian import PedestrianProbe, earlier_person
 from indexer import ShotSegments, segments
 from storage import build, connect, ingest, search
 
@@ -17,6 +18,48 @@ def sample(t, hit=True):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_temporal_probe_requires_matching_current_and_prior_boxes(self):
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        hit = ("person", .47, (95, 45, 105, 55))
+        class Zoom:
+            calls = 0
+            def predict(self, pair, confidence):
+                self.calls += 1
+                return [("person", .62, (293, 133, 347, 187)),
+                        ("person", .63, (293, 453, 347, 507))]
+        net = Zoom()
+        probe = PedestrianProbe(1)
+        probe.remember(3.6, frame, 4)
+        support = probe.check(4, frame, [hit], net)
+        self.assertAlmostEqual(support[0], 3.6)
+        self.assertEqual(support[2][2], hit[2])
+        probe.check(5, frame, [], net)
+        probe.remember(5.6, frame, 6)
+        self.assertIsNone(probe.check(6, frame, [hit], net))
+        self.assertEqual(net.calls, 1)
+        probe.remember(9.6, frame, 10)
+        probe.cut(9.8)
+        self.assertIsNone(probe.check(10, frame, [hit], net))
+        self.assertEqual(net.calls, 1)
+
+    def test_pedestrian_support_does_not_split_a_car_segment(self):
+        builder = ShotSegments(1, 0)
+        box = (5, 5, 15, 25)
+        builder.add((3, [("car", .8, box)], b"car"))
+        builder.support_person(3.6, [("person", .62, box)], b"earlier")
+        builder.add((4, [("car", .8, box), ("person", .47, box)], b"both"))
+        result = {r["label"]: r for r in builder.finish(5)}
+        self.assertEqual((result["car"]["start"], result["car"]["end"]), (3, 5))
+        self.assertEqual(result["person"]["start"], 3.6)
+
+    def test_zoom_of_neighbouring_person_does_not_confirm_the_candidate(self):
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        class Neighbour:
+            def predict(self, pair, confidence):
+                return [("person", .8, (293, 133, 347, 187)),
+                        ("person", .9, (10, 453, 64, 507))]
+        self.assertIsNone(earlier_person(Neighbour(), frame, frame, (95, 45, 105, 55)))
+
     def test_hard_cut_between_regular_samples(self):
         # At 1 Hz neither regular sample sees the white shot at 0.4–0.6 s.
         with tempfile.TemporaryDirectory() as tmp:
@@ -89,7 +132,7 @@ class ProjectTests(unittest.TestCase):
                 key = ingest(db,tmp,"same.mp4",io.BytesIO(b"one"))
                 self.assertEqual(key,ingest(db,tmp,"changed-name.mp4",io.BytesIO(b"one")))
                 self.assertNotEqual(key,ingest(db,tmp,"same.mp4",io.BytesIO(b"two")))
-                def scan(path, detector, hz, consume, *, on_cut):
+                def scan(path, detector, hz, consume, *, on_cut, on_person_support):
                     consume(sample(0))
                     return 0.5
                 with patch("storage.scan_video",side_effect=scan):

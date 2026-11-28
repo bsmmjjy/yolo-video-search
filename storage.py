@@ -26,10 +26,10 @@ def connect(home):
        CREATE INDEX IF NOT EXISTS by_label ON clips(label,video_id,start);
     """)
     # Keep old results searchable while the new segment rule awaits a rebuild.
-    if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+    if db.execute("PRAGMA user_version").fetchone()[0] < 3:
         with db:
             db.execute("UPDATE videos SET status='待更新' WHERE hz IS NOT NULL")
-            db.execute("PRAGMA user_version=2")
+            db.execute("PRAGMA user_version=3")
     return db
 
 
@@ -64,7 +64,8 @@ def build(db, key, detector, hz, misses):
     row = db.execute("SELECT * FROM videos WHERE id=?", (key,)).fetchone()
     try:
         builder = ShotSegments(hz, misses)
-        duration = scan_video(row["path"], detector, hz, builder.add, on_cut=builder.cut)
+        duration = scan_video(row["path"], detector, hz, builder.add, on_cut=builder.cut,
+                              on_person_support=builder.support_person)
         records = builder.finish(duration)
         with db:
             db.execute("DELETE FROM clips WHERE video_id=?", (key,))
