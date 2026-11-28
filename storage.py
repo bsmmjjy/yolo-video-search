@@ -60,10 +60,10 @@ def ingest(db, home, name, stream):
     return key
 
 
-def build(db, key, detector, hz, misses, *, street_layout=False):
+def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people=False):
     row = db.execute("SELECT * FROM videos WHERE id=?", (key,)).fetchone()
     try:
-        builder = ShotSegments(hz, misses, estimate_person_start=street_layout)
+        builder = ShotSegments(hz, misses, estimate_person_start=street_layout, midpoint_people=midpoint_people)
         duration = scan_video(row["path"], detector, hz, builder.add, on_cut=builder.cut,
                               street_layout=street_layout)
         records = builder.finish(duration)

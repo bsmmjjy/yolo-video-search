@@ -25,7 +25,7 @@ from starlette.staticfiles import StaticFiles
 
 from detector import Detector, ZH
 from preview import excerpt
-from storage import ROOT, build, connect, ingest, search
+from storage import ROOT, build, connect, ingest
 
 SHORT_SHOT_SECONDS = 2.0
 
@@ -169,23 +169,24 @@ def query_clips(
             "items": [],
         }
 
-    raw_rows = (
-        list(search(db, "person")) + list(search(db, "car"))
-        if label is None
-        else list(search(db, label))
+    # The client loads thumbnails separately. Keep image blobs out of the list query.
+    conditions = ["c.score >= ?"]
+    params = [float(min_score) - 1e-9]
+    if label:
+        conditions.append("c.label = ?")
+        params.append(label)
+    if video_id and video_id != "ALL":
+        conditions.append("v.id = ?")
+        params.append(video_id)
+    raw_rows = db.execute(
+        "SELECT v.id,v.name,v.duration AS video_duration,c.label,c.start,c.end,c.score,c.peak "
+        "FROM clips c JOIN videos v ON v.id=c.video_id WHERE " + " AND ".join(conditions)
+        + " ORDER BY c.label DESC,v.name,v.id,c.start", params
     )
-    durations = {
-        r["id"]: float(r["duration"] or 0.0)
-        for r in db.execute("SELECT id, duration FROM videos").fetchall()
-    }
 
     items: list[dict[str, Any]] = []
     for r in raw_rows:
-        if video_id and video_id != "ALL" and r["id"] != video_id:
-            continue
         score = float(r["score"])
-        if score < float(min_score) - 1e-9:
-            continue
         start = float(r["start"])
         end = float(r["end"])
         short = is_short_shot(start, end)
@@ -207,7 +208,7 @@ def query_clips(
                 "peak": float(r["peak"]),
                 "score": score,
                 "is_short": short,
-                "video_duration": durations.get(r["id"], 0.0),
+                "video_duration": float(r["video_duration"] or 0.0),
                 **urls,
             }
         )
@@ -283,20 +284,20 @@ def create_app(home: Path | None = None) -> Starlette:
             if not uploads:
                 return JSONResponse({"error": "未收到上传文件"}, status_code=400)
 
-            imported = []
-            with closing(connect(resolved_home)) as db:
-                for item in uploads:
-                    filename = getattr(item, "filename", None) or ""
-                    if not filename.lower().endswith(".mp4"):
-                        return JSONResponse(
-                            {"error": f"仅支持 MP4 文件：{filename or '未命名'}"},
-                            status_code=400,
-                        )
-                    await item.seek(0)
-                    key = await asyncio.to_thread(ingest, db, resolved_home, filename, item.file)
-                    imported.append({"id": key, "name": Path(filename).name})
-                summary = fetch_library_summary(db)
-            return JSONResponse({"imported": len(imported), "items": imported, "summary": summary})
+            for item in uploads:
+                filename = getattr(item, "filename", None) or ""
+                if not filename.lower().endswith(".mp4"):
+                    return JSONResponse({"error": f"仅支持 MP4 文件：{filename or '未命名'}"}, status_code=400)
+
+            def import_files():
+                imported = []
+                with closing(connect(resolved_home)) as db:
+                    for item in uploads:
+                        key = ingest(db, resolved_home, item.filename, item.file)
+                        imported.append({"id": key, "name": Path(item.filename).name})
+                    return {"imported": len(imported), "items": imported, "summary": fetch_library_summary(db)}
+
+            return JSONResponse(await asyncio.to_thread(import_files))
         finally:
             await form.close()
 
@@ -352,6 +353,10 @@ def create_app(home: Path | None = None) -> Starlette:
                 )
                 return
 
+            def build_video(key):
+                with closing(connect(resolved_home)) as worker_db:
+                    build(worker_db, key, net, hz, misses)
+
             net = await asyncio.to_thread(Detector)
             ok_count = 0
             error_count = 0
@@ -367,7 +372,7 @@ def create_app(home: Path | None = None) -> Starlette:
                         },
                     )
                     try:
-                        await asyncio.to_thread(build, db, v["id"], net, hz, misses)
+                        await asyncio.to_thread(build_video, v["id"])
                         ok_count += 1
                         yield _sse_pack(
                             "item_done",

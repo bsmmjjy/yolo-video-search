@@ -23,7 +23,7 @@ def runs(flags):
             start = None
 
 
-def choose(labels, final_set=False, recall_set=False):
+def choose(labels, final_set=False, recall_set=False, interior_set=False):
     videos = {}
     for path in sorted(labels.namelist()):
         if "/val/" not in path or not path.endswith(".json"):
@@ -65,12 +65,15 @@ def choose(labels, final_set=False, recall_set=False):
     first = short_windows(12, ("pedestrian", "car"), "short-enriched")
     first.extend(controls(8))
     first.extend(short_windows(20, ("pedestrian",), "short-pedestrian"))
-    if not (final_set or recall_set):
+    if not (final_set or recall_set or interior_set):
         return first
     final = short_windows(16, ("pedestrian",), "short-pedestrian")
     final.extend(controls(4))
-    if recall_set:
-        return short_windows(16, ("pedestrian",), "short-pedestrian") + controls(4)
+    if recall_set or interior_set:
+        recall = short_windows(16, ("pedestrian",), "short-pedestrian") + controls(4)
+        if interior_set:
+            return short_windows(12, ("pedestrian",), "short-pedestrian") + controls(4)
+        return recall
     return final
 
 
@@ -103,10 +106,10 @@ def encode_video(output, frames, image_archive, by_name):
     )
 
 
-def prepare(out, labels_path, images_path, final_set=False, recall_set=False):
+def prepare(out, labels_path, images_path, final_set=False, recall_set=False, interior_set=False):
     out.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(labels_path) as labels:
-        selected = choose(labels, final_set, recall_set)
+        selected = choose(labels, final_set, recall_set, interior_set)
     with zipfile.ZipFile(images_path) as images:
         by_name = {
             Path(i.filename).name: i
@@ -144,8 +147,9 @@ if __name__ == "__main__":
     parser.add_argument("--images", type=Path, required=True)
     parser.add_argument("--final-set", action="store_true")
     parser.add_argument("--recall-set", action="store_true")
+    parser.add_argument("--interior-set", action="store_true")
     args = parser.parse_args()
     out = args.out or Path(
-        ".cache/bdd-recall" if args.recall_set else ".cache/bdd-final" if args.final_set else ".cache/bdd-street"
+        ".cache/bdd-interior" if args.interior_set else ".cache/bdd-recall" if args.recall_set else ".cache/bdd-final" if args.final_set else ".cache/bdd-street"
     )
-    prepare(out, args.labels, args.images, args.final_set, args.recall_set)
+    prepare(out, args.labels, args.images, args.final_set, args.recall_set, args.interior_set)

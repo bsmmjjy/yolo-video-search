@@ -22,7 +22,7 @@ async def _call_asgi(
 ):
     scope = {
         "type": "http",
-        "asgi": {"version": "3.0"},
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
         "http_version": "1.1",
         "method": method,
         "scheme": "http",
@@ -69,6 +69,32 @@ class WebServerTests(unittest.TestCase):
         self.assertTrue(is_short_shot(1.0, 3.0))
         self.assertFalse(is_short_shot(1.0, 3.1))
 
+    def test_uploaded_video_builds_and_streams_completion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(Path(tmp))
+            payload = (b'--abc\r\nContent-Disposition: form-data; name="files"; filename="street.mp4"'
+                       b'\r\nContent-Type: video/mp4\r\n\r\nvideo\r\n--abc--\r\n')
+            status, _, body = asyncio.run(_call_asgi(
+                app, "POST", "/api/videos/upload", body=payload,
+                headers=[(b"content-type", b"multipart/form-data; boundary=abc")]))
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["imported"], 1)
+            def scan(path, detector, hz, consume, **kwargs):
+                consume((0.0, [("person", .9, (0, 0, 10, 20))], b"thumb"))
+                return .5
+
+            with patch("storage.scan_video", side_effect=scan), patch("web_server.Detector"):
+                for expected in (1, 0):
+                    status, _, body = asyncio.run(_call_asgi(
+                        app, "POST", "/api/index/stream", body=b'{"hz":2,"misses":1}'))
+                    self.assertEqual(status, 200)
+                    events = [line[7:] for line in body.decode().splitlines() if line.startswith("event: ")]
+                    self.assertEqual(events, ["start", "progress", "item_done", "complete"] if expected
+                                     else ["start", "complete"])
+                    result = json.loads(body.decode().strip().splitlines()[-1][6:])
+                    self.assertEqual((result["ok_count"], result["error_count"]), (expected, 0))
+                    self.assertEqual(result["summary"]["person_clips"], 1)
+
     def test_api_endpoints_and_filters(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -77,7 +103,7 @@ class WebServerTests(unittest.TestCase):
                 k1 = ingest(db, home, "clip_a.mp4", io.BytesIO(b"video-a"))
                 k2 = ingest(db, home, "clip_b.mp4", io.BytesIO(b"video-b"))
 
-                def fake_scan(path, detector, hz, consume, *, on_cut):
+                def fake_scan(path, detector, hz, consume, *, on_cut, street_layout=False):
                     consume((0.0, [("person", 0.90, (0, 0, 10, 10))], b"jpeg-p"))
                     consume((0.5, [("car", 0.70, (0, 0, 20, 20))], b"jpeg-c"))
                     return 3.0
