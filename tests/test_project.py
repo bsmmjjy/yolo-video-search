@@ -59,6 +59,18 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(segments_by_label["person"]["peak"], 1)
         self.assertEqual(segments_by_label["car"]["start"], 1)
 
+    def test_pedestrian_midpoints_use_actual_sample_times(self):
+        builder = ShotSegments(2, 1, midpoint_people=True)
+        box = (0, 0, 8, 20)
+        for t, hits in [(0, []), (.6, [("person", .8, box), ("car", .8, box)]),
+                        (1.0, []), (1.6, [])]:
+            builder.add((t, hits, b"frame"))
+        results = {r["label"]: r for r in builder.finish(2)}
+        self.assertAlmostEqual(results["person"]["start"], .3)
+        self.assertAlmostEqual(results["person"]["end"], .8)
+        self.assertEqual(results["person"]["peak"], .6)
+        self.assertEqual((results["car"]["start"], results["car"]["end"]), (.6, 1.0))
+
     def test_hard_cut_between_regular_samples(self):
         # At 1 Hz neither regular sample sees the white shot at 0.4–0.6 s.
         with tempfile.TemporaryDirectory() as tmp:
