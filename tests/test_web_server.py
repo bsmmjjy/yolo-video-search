@@ -1,0 +1,164 @@
+"""web_server.py 接口适配层的单元测试（不依赖外部 HTTP 测试库）。"""
+import asyncio
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from storage import build, connect, ingest
+from web_server import create_app, is_short_shot, parse_label_query
+
+
+async def _call_asgi(
+    app,
+    method: str,
+    path: str,
+    *,
+    query_string: str = "",
+    body: bytes = b"",
+    headers: list[tuple[bytes, bytes]] | None = None,
+):
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode("ascii"),
+        "query_string": query_string.encode("utf-8"),
+        "headers": headers or [],
+        "client": ("127.0.0.1", 12345),
+        "server": ("127.0.0.1", 8000),
+    }
+    sent = False
+    status_code = 500
+    resp_headers = []
+    chunks = []
+
+    async def receive():
+        nonlocal sent
+        if not sent:
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        nonlocal status_code, resp_headers
+        if message["type"] == "http.response.start":
+            status_code = message["status"]
+            resp_headers = message.get("headers", [])
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+
+    await app(scope, receive, send)
+    return status_code, dict(resp_headers), b"".join(chunks)
+
+
+class WebServerTests(unittest.TestCase):
+    def test_label_query_and_short_shot(self):
+        self.assertEqual(parse_label_query(""), (None, True))
+        self.assertEqual(parse_label_query("全部"), (None, True))
+        self.assertEqual(parse_label_query("行人"), ("person", True))
+        self.assertEqual(parse_label_query("CAR"), ("car", True))
+        self.assertEqual(parse_label_query("飞机"), (None, False))
+
+        self.assertTrue(is_short_shot(0.0, 0.2))
+        self.assertTrue(is_short_shot(1.0, 3.0))
+        self.assertFalse(is_short_shot(1.0, 3.1))
+
+    def test_api_endpoints_and_filters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            db = connect(home)
+            try:
+                k1 = ingest(db, home, "clip_a.mp4", io.BytesIO(b"video-a"))
+                k2 = ingest(db, home, "clip_b.mp4", io.BytesIO(b"video-b"))
+
+                def fake_scan(path, detector, hz, consume, *, on_cut):
+                    consume((0.0, [("person", 0.90, (0, 0, 10, 10))], b"jpeg-p"))
+                    consume((0.5, [("car", 0.70, (0, 0, 20, 20))], b"jpeg-c"))
+                    return 3.0
+
+                with patch("storage.scan_video", side_effect=fake_scan):
+                    build(db, k1, None, 2, 1)
+            finally:
+                db.close()
+
+            app = create_app(home)
+
+            code, _, body = asyncio.run(_call_asgi(app, "GET", "/api/health"))
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(body), {"ok": True})
+
+            code, _, body = asyncio.run(_call_asgi(app, "GET", "/api/summary"))
+            self.assertEqual(code, 200)
+            summary = json.loads(body)
+            self.assertEqual(summary["total_videos"], 2)
+            self.assertEqual(summary["indexed_videos"], 1)
+            self.assertEqual(summary["total_clips"], 2)
+
+            code, _, body = asyncio.run(_call_asgi(app, "GET", "/api/videos"))
+            self.assertEqual(code, 200)
+            videos = {v["id"]: v for v in json.loads(body)["videos"]}
+            self.assertEqual(videos[k1]["person_count"], 1)
+            self.assertEqual(videos[k1]["car_count"], 1)
+            self.assertIsNotNone(videos[k1]["cover_url"])
+            self.assertIsNone(videos[k2]["cover_url"])
+
+            # 查询全部 + 按置信度排序
+            code, _, body = asyncio.run(
+                _call_asgi(app, "GET", "/api/clips", query_string="q=%E5%85%A8%E9%83%A8&sort=score_desc")
+            )
+            self.assertEqual(code, 200)
+            clips = json.loads(body)
+            self.assertTrue(clips["valid"])
+            self.assertEqual(clips["total"], 2)
+            self.assertEqual(clips["items"][0]["label"], "person")
+
+            # 非法关键词
+            code, _, body = asyncio.run(
+                _call_asgi(app, "GET", "/api/clips", query_string="q=unknown")
+            )
+            self.assertEqual(code, 200)
+            self.assertFalse(json.loads(body)["valid"])
+
+            # 单视频时间轴接口与不存在的 404
+            code, _, body = asyncio.run(_call_asgi(app, "GET", f"/api/videos/{k1}/clips"))
+            self.assertEqual(code, 200)
+            self.assertEqual(len(json.loads(body)["clips"]), 2)
+
+            code, _, _ = asyncio.run(_call_asgi(app, "GET", "/api/videos/missing/clips"))
+            self.assertEqual(code, 404)
+
+            # 缩略图接口
+            code, headers, body = asyncio.run(
+                _call_asgi(app, "GET", f"/api/thumbs/{k1}/person/0.000000")
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(headers.get(b"content-type"), b"image/jpeg")
+            self.assertEqual(body, b"jpeg-p")
+
+            # multipart 上传非 mp4 拦截
+            boundary = "----TestBoundary"
+            payload = (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="files"; filename="bad.txt"\r\n'
+                f"Content-Type: text/plain\r\n\r\nhello\r\n--{boundary}--\r\n"
+            ).encode("utf-8")
+            code, _, _ = asyncio.run(
+                _call_asgi(
+                    app,
+                    "POST",
+                    "/api/videos/upload",
+                    body=payload,
+                    headers=[(b"content-type", f"multipart/form-data; boundary={boundary}".encode("ascii"))],
+                )
+            )
+            self.assertEqual(code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()
