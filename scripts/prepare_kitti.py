@@ -19,6 +19,9 @@ CLIPS = [(0, 80, 60, "dev"), (2, 40, 60, "dev"), (3, 0, 60, "dev"),
          (12, 0, 60, "test"), (17, 0, 60, "test"), (18, 0, 60, "test")]
 CHECK_CLIPS = [(1, 100, 80, "check"), (4, 160, 80, "check"), (14, 0, 80, "check"),
                (5, 0, 80, "blind"), (9, 0, 80, "blind"), (11, 0, 80, "blind")]
+SHORT_CLIPS = [(seq, start, 120, "short_holdout") for seq, start in
+               [(6, 0), (7, 54), (8, 0), (10, 102), (13, 0), (15, 0),
+                (16, 0), (19, 0), (20, 0)]]
 
 
 def get_range(start, length):
@@ -139,9 +142,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, default=Path(".cache/kitti"))
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--check-set", action="store_true", help="prepare the separate algorithm comparison set")
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--check-set", action="store_true", help="prepare the separate algorithm comparison set")
+    subset.add_argument("--short-set", action="store_true", help="prepare the nine unseen short-interval evaluation sequences")
     parser.add_argument("--download-only", action="store_true")
     opts = parser.parse_args()
-    out = opts.out or Path(".cache/check" if opts.check_set else "demo")
-    prepare(opts.cache, out, opts.download_only, CHECK_CLIPS if opts.check_set else CLIPS)
+    if opts.short_set:
+        prepare(opts.cache, opts.out or Path(".cache/short"), opts.download_only, SHORT_CLIPS)
+    else:
+        out = opts.out or Path(".cache/check" if opts.check_set else "demo")
+        prepare(opts.cache, out, opts.download_only, CHECK_CLIPS if opts.check_set else CLIPS)
 

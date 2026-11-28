@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from detector import scan_video
-from indexer import SegmentBuilder
+from indexer import ShotSegments
 
 ROOT = Path(__file__).resolve().parent
 
@@ -26,10 +26,10 @@ def connect(home):
        CREATE INDEX IF NOT EXISTS by_label ON clips(label,video_id,start);
     """)
     # Keep old results searchable while the new segment rule awaits a rebuild.
-    if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+    if db.execute("PRAGMA user_version").fetchone()[0] < 2:
         with db:
             db.execute("UPDATE videos SET status='待更新' WHERE hz IS NOT NULL")
-            db.execute("PRAGMA user_version=1")
+            db.execute("PRAGMA user_version=2")
     return db
 
 
@@ -63,8 +63,8 @@ def ingest(db, home, name, stream):
 def build(db, key, detector, hz, misses):
     row = db.execute("SELECT * FROM videos WHERE id=?", (key,)).fetchone()
     try:
-        builder = SegmentBuilder(hz, misses)
-        duration = scan_video(row["path"], detector, hz, builder.add)
+        builder = ShotSegments(hz, misses)
+        duration = scan_video(row["path"], detector, hz, builder.add, on_cut=builder.cut)
         records = builder.finish(duration)
         with db:
             db.execute("DELETE FROM clips WHERE video_id=?", (key,))

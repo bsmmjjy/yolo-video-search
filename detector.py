@@ -41,10 +41,16 @@ class Detector:
         return output
 
 
-def scan_video(path, detector, hz, consume, confidence=0.25):
+DEFAULT_CUT_DELTA = 30
+
+
+def scan_video(path, detector, hz, consume, confidence=0.25, *, on_cut=None,
+               cut_delta=DEFAULT_CUT_DELTA):
     """Deliver one sample at a time and return the decoded video duration."""
     cap = cv2.VideoCapture(str(path))
     next_t, last_t = 0.0, -1.0
+    previous = None
+    confirm_at = None
     try:
         fps = cap.get(cv2.CAP_PROP_FPS)
         if not cap.isOpened() or fps <= 0 or hz <= 0:
@@ -56,12 +62,27 @@ def scan_video(path, detector, hz, consume, confidence=0.25):
                 t = max(last_t + 1/fps, i/fps)
             last_t = t
             i += 1
-            if t + 0.00001 < next_t:
+            regular = t + 0.00001 >= next_t
+            if not regular and on_cut is None:
                 continue
             ok, frame = cap.retrieve()
             if not ok:
                 raise ValueError(f"无法解码 {t:.2f} 秒处的视频帧")
-            next_t = (int((t + 0.00001) * hz) + 1) / hz
+            cut = False
+            if on_cut is not None:
+                signature = cv2.resize(frame, (32, 18), interpolation=cv2.INTER_AREA)
+                cut = previous is not None and cv2.absdiff(previous, signature).mean() >= cut_delta
+                previous = signature
+                if cut:
+                    on_cut(t)
+                    confirm_at = t + 0.2
+            confirm = confirm_at is not None and t + 0.00001 >= confirm_at
+            if confirm:
+                confirm_at = None
+            if not (regular or cut or confirm):
+                continue
+            if regular:
+                next_t = (int((t + 0.00001) * hz) + 1) / hz
             hits = detector.predict(frame, confidence)
             thumb = None
             if hits:

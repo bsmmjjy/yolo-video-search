@@ -3,9 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import cv2
+import numpy as np
 
 from evaluate import metrics
-from indexer import segments
+from detector import scan_video
+from indexer import ShotSegments, segments
 from storage import build, connect, ingest, search
 
 
@@ -14,6 +17,42 @@ def sample(t, hit=True):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_hard_cut_between_regular_samples(self):
+        # At 1 Hz neither regular sample sees the white shot at 0.4–0.6 s.
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "cut.avi"
+            writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 5, (64, 48))
+            for level in [0, 0, 255, 0, 0, 0]:
+                writer.write(np.full((48, 64, 3), level, dtype=np.uint8))
+            writer.release()
+            class BrightFrame:
+                def predict(self, frame, confidence):
+                    return [("car", .8, (0, 0, 20, 20))] if frame.mean() > 128 else []
+            builder = ShotSegments(1, 0)
+            duration = scan_video(video, BrightFrame(), 1, builder.add, on_cut=builder.cut)
+            result = builder.finish(duration)
+            self.assertEqual(len(result), 1)
+            self.assertAlmostEqual(result[0]["start"], .4)
+            self.assertAlmostEqual(result[0]["end"], .6)
+
+    def test_target_remains_visible_across_cut(self):
+        builder = ShotSegments(1, 0)
+        builder.add(sample(0))
+        builder.cut(.4)
+        builder.add(sample(.4))
+        result = builder.finish(.8)
+        self.assertEqual([(s["start"], s["end"]) for s in result], [(0, .8)])
+
+    def test_short_shot_needs_temporal_support_or_a_strong_single_hit(self):
+        box = (0, 0, 20, 20)
+        builder = ShotSegments(1, 0)
+        builder.cut(.4)
+        builder.add((.4, [("car", .55, box), ("person", .45, box)], b"first"))
+        builder.add((.6, [("person", .42, box)], b"second"))
+        result = builder.finish(.8)
+        self.assertEqual([(s["label"], s["start"], s["end"]) for s in result],
+                         [("person", .4, .8)])
+
     def test_gap_and_half_open_end(self):
         frames = [sample(0),sample(.5,False),sample(1),sample(1.5,False),sample(2,False),sample(2.5)]
         for misses,expected in [(0,[(0,.5),(1,1.5),(2.5,2.8)]),(1,[(0,1.5),(2.5,2.8)])]:
@@ -50,7 +89,7 @@ class ProjectTests(unittest.TestCase):
                 key = ingest(db,tmp,"same.mp4",io.BytesIO(b"one"))
                 self.assertEqual(key,ingest(db,tmp,"changed-name.mp4",io.BytesIO(b"one")))
                 self.assertNotEqual(key,ingest(db,tmp,"same.mp4",io.BytesIO(b"two")))
-                def scan(path, detector, hz, consume):
+                def scan(path, detector, hz, consume, *, on_cut):
                     consume(sample(0))
                     return 0.5
                 with patch("storage.scan_video",side_effect=scan):
@@ -64,4 +103,3 @@ class ProjectTests(unittest.TestCase):
                 self.assertFalse(search(db,"car"))
             finally:
                 db.close()
-

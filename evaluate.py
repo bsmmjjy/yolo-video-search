@@ -10,7 +10,7 @@ from indexer import segments
 from storage import ROOT
 
 
-def metrics(pred, truth):
+def matching_pairs(pred, truth):
     candidates = []
     for i, p in enumerate(pred):
         for j, t in enumerate(truth):
@@ -20,12 +20,17 @@ def metrics(pred, truth):
             union = max(p["end"],t["end"]) - min(p["start"],t["start"])
             if union and overlap / union >= 0.5:
                 candidates.append((overlap/union,i,j))
-    used_p, used_t, errors = set(), set(), []
+    used_p, used_t, pairs = set(), set(), []
     for _,i,j in sorted(candidates, reverse=True):
         if i not in used_p and j not in used_t:
             used_p.add(i)
             used_t.add(j)
-            errors.append(abs(pred[i]["start"]-truth[j]["start"]))
+            pairs.append((i, j))
+    return pairs
+
+
+def metrics(pred, truth):
+    errors = [abs(pred[i]["start"] - truth[j]["start"]) for i, j in matching_pairs(pred, truth)]
     tp = len(errors)
     precision = tp/len(pred) if pred else 0
     recall = tp/len(truth) if truth else 0
