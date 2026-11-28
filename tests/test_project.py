@@ -7,8 +7,7 @@ import cv2
 import numpy as np
 
 from evaluate import metrics
-from detector import scan_video
-from pedestrian import PedestrianProbe, earlier_person
+from detector import Detector, scan_video
 from indexer import ShotSegments, segments
 from storage import build, connect, ingest, search
 
@@ -18,47 +17,31 @@ def sample(t, hit=True):
 
 
 class ProjectTests(unittest.TestCase):
-    def test_temporal_probe_requires_matching_current_and_prior_boxes(self):
-        frame = np.zeros((100, 200, 3), dtype=np.uint8)
-        hit = ("person", .47, (95, 45, 105, 55))
-        class Zoom:
-            calls = 0
-            def predict(self, pair, confidence):
-                self.calls += 1
-                return [("person", .62, (293, 133, 347, 187)),
-                        ("person", .63, (293, 453, 347, 507))]
-        net = Zoom()
-        probe = PedestrianProbe(1)
-        probe.remember(3.6, frame, 4)
-        support = probe.check(4, frame, [hit], net)
-        self.assertAlmostEqual(support[0], 3.6)
-        self.assertEqual(support[2][2], hit[2])
-        probe.check(5, frame, [], net)
-        probe.remember(5.6, frame, 6)
-        self.assertIsNone(probe.check(6, frame, [hit], net))
-        self.assertEqual(net.calls, 1)
-        probe.remember(9.6, frame, 10)
-        probe.cut(9.8)
-        self.assertIsNone(probe.check(10, frame, [hit], net))
-        self.assertEqual(net.calls, 1)
+    def test_street_layout_maps_views_and_runs_model_once(self):
+        detector = Detector.__new__(Detector)
+        detections = [
+            ("person", .82, (320, 60, 340, 100)),       # top zoom strip
+            ("person", .56, (176, 311, 187, 333)),      # same person in full view
+            ("car", .88, (30, 234, 60, 264)),           # full view
+            ("car", .91, (32, 61, 75, 99)),             # zoom cars are ignored
+            ("person", .42, (30, 500, 50, 520)),        # weak zoom evidence
+        ]
+        with patch.object(detector, "predict", return_value=detections) as forward:
+            result = detector.predict_street(np.zeros((288, 960, 3), dtype=np.uint8))
+        forward.assert_called_once()
+        self.assertEqual(forward.call_args.args[0].shape, (640, 640, 3))
+        self.assertCountEqual(result, [("person", .82, (264, 130, 280, 163)),
+                                       ("car", .88, (45, 15, 90, 60))])
 
-    def test_pedestrian_support_does_not_split_a_car_segment(self):
-        builder = ShotSegments(1, 0)
-        box = (5, 5, 15, 25)
-        builder.add((3, [("car", .8, box)], b"car"))
-        builder.support_person(3.6, [("person", .62, box)], b"earlier")
-        builder.add((4, [("car", .8, box), ("person", .47, box)], b"both"))
-        result = {r["label"]: r for r in builder.finish(5)}
-        self.assertEqual((result["car"]["start"], result["car"]["end"]), (3, 5))
-        self.assertEqual(result["person"]["start"], 3.6)
-
-    def test_zoom_of_neighbouring_person_does_not_confirm_the_candidate(self):
-        frame = np.zeros((100, 200, 3), dtype=np.uint8)
-        class Neighbour:
-            def predict(self, pair, confidence):
-                return [("person", .8, (293, 133, 347, 187)),
-                        ("person", .9, (10, 453, 64, 507))]
-        self.assertIsNone(earlier_person(Neighbour(), frame, frame, (95, 45, 105, 55)))
+    def test_person_onset_estimate_uses_previous_observation(self):
+        box = (0, 0, 10, 10)
+        builder = ShotSegments(1, 0, estimate_person_start=True)
+        builder.add((0, [], None))
+        builder.add((1, [("car", .8, box), ("person", .8, box)], b"peak"))
+        segments_by_label = {s["label"]:s for s in builder.finish(3)}
+        self.assertEqual(segments_by_label["person"]["start"], .75)
+        self.assertEqual(segments_by_label["person"]["peak"], 1)
+        self.assertEqual(segments_by_label["car"]["start"], 1)
 
     def test_hard_cut_between_regular_samples(self):
         # At 1 Hz neither regular sample sees the white shot at 0.4–0.6 s.
@@ -132,7 +115,7 @@ class ProjectTests(unittest.TestCase):
                 key = ingest(db,tmp,"same.mp4",io.BytesIO(b"one"))
                 self.assertEqual(key,ingest(db,tmp,"changed-name.mp4",io.BytesIO(b"one")))
                 self.assertNotEqual(key,ingest(db,tmp,"same.mp4",io.BytesIO(b"two")))
-                def scan(path, detector, hz, consume, *, on_cut, on_person_support):
+                def scan(path, detector, hz, consume, *, on_cut, street_layout):
                     consume(sample(0))
                     return 0.5
                 with patch("storage.scan_video",side_effect=scan):

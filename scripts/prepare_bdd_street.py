@@ -10,7 +10,7 @@ from pathlib import Path
 import imageio_ffmpeg
 
 FPS = 5
-COUNT = 40
+FRAMES_PER_CLIP = 40
 
 
 def runs(flags):
@@ -29,59 +29,46 @@ def choose(labels, final_set=False):
         if "/val/" not in path or not path.endswith(".json"):
             continue
         rows = sorted(json.loads(labels.read(path)), key=lambda r: r["frameIndex"])
-        if len(rows) >= COUNT:
+        if len(rows) >= FRAMES_PER_CLIP:
             videos[Path(path).stem] = rows
-    picked = []
-    for name, rows in videos.items():
-        classes = [{obj["category"] for obj in r["labels"]} for r in rows]
-        short = sorted(
-            (a, b)
-            for cat in ("pedestrian", "car")
-            for a, b in runs([cat in v for v in classes])
-            if 0 < a < b < len(rows) and b - a <= 10
-        )
-        if short:
-            start = min(len(rows) - COUNT, max(0, short[0][0] - 10))
-            picked.append((name, rows[start : start + COUNT], "short-enriched"))
-        if len(picked) == 12:
-            break
-    used = {name for name, _, _ in picked}
-    picked.extend(
-        [
-            (name, rows[:COUNT], "unselected")
+    used = set()
+
+    def short_windows(count, categories, arm):
+        picked = []
+        for name, rows in videos.items():
+            if name in used:
+                continue
+            present = [{item["category"] for item in row["labels"]} for row in rows]
+            begins = [
+                a
+                for category in categories
+                for a, b in runs([category in labels for labels in present])
+                if 0 < a < b < len(rows) and b - a <= 10
+            ]
+            if begins:
+                start = min(len(rows) - FRAMES_PER_CLIP, max(0, min(begins) - 10))
+                picked.append((name, rows[start : start + FRAMES_PER_CLIP], arm))
+                used.add(name)
+            if len(picked) == count:
+                break
+        return picked
+
+    def controls(count):
+        picked = [
+            (name, rows[:FRAMES_PER_CLIP], "unselected")
             for name, rows in videos.items()
             if name not in used
-        ][:8]
-    )
-    used = {name for name, _, _ in picked}
-    for name, rows in videos.items():
-        if name in used:
-            continue
-        flags = [
-            any(o["category"] == "pedestrian" for o in row["labels"]) for row in rows
-        ]
-        short = [a for a, b in runs(flags) if 0 < a < b < len(rows) and b - a <= 10]
-        if short:
-            start = min(len(rows) - COUNT, max(0, short[0] - 10))
-            picked.append((name, rows[start : start + COUNT], "short-pedestrian"))
-        if len(picked) == 40:
-            break
-    if not final_set:
+        ][:count]
+        used.update(name for name, _, _ in picked)
         return picked
-    used = {name for name, _, _ in picked}
-    final = []
-    for name, rows in videos.items():
-        if name in used:
-            continue
-        flags = [any(o["category"] == "pedestrian" for o in row["labels"]) for row in rows]
-        short = [a for a,b in runs(flags) if 0<a<b<len(rows) and b-a<=10]
-        if short:
-            start = min(len(rows)-COUNT, max(0, short[0]-10))
-            final.append((name, rows[start:start+COUNT], "short-pedestrian"))
-        if len(final) == 16:
-            break
-    used.update(name for name,_,_ in final)
-    final.extend([(name,rows[:COUNT],"unselected") for name,rows in videos.items() if name not in used][:4])
+
+    first = short_windows(12, ("pedestrian", "car"), "short-enriched")
+    first.extend(controls(8))
+    first.extend(short_windows(20, ("pedestrian",), "short-pedestrian"))
+    if not final_set:
+        return first
+    final = short_windows(16, ("pedestrian",), "short-pedestrian")
+    final.extend(controls(4))
     return final
 
 
@@ -150,9 +137,12 @@ def prepare(out, labels_path, images_path, final_set=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=Path, default=Path(".cache/bdd-street"))
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--labels", type=Path, required=True)
     parser.add_argument("--images", type=Path, required=True)
     parser.add_argument("--final-set", action="store_true")
     args = parser.parse_args()
-    prepare(args.out, args.labels, args.images, args.final_set)
+    out = args.out or Path(
+        ".cache/bdd-final" if args.final_set else ".cache/bdd-street"
+    )
+    prepare(out, args.labels, args.images, args.final_set)

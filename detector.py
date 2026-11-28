@@ -3,7 +3,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from pedestrian import PedestrianProbe
 
 MODEL = Path(__file__).parent / "models" / "yolov8n.onnx"
 LABELS = {0: "person", 2: "car"}
@@ -19,8 +18,10 @@ class Detector:
         scale = min(640 / w, 640 / h)
         nw, nh = round(w * scale), round(h * scale)
         left, top = (640 - nw) // 2, (640 - nh) // 2
-        canvas = np.full((640, 640, 3), 114, dtype=np.uint8)
-        canvas[top:top + nh, left:left + nw] = cv2.resize(frame, (nw, nh))
+        canvas = frame
+        if (h, w) != (640, 640):
+            canvas = np.full((640, 640, 3), 114, dtype=np.uint8)
+            canvas[top:top + nh, left:left + nw] = cv2.resize(frame, (nw, nh))
         self.net.setInput(cv2.dnn.blobFromImage(canvas, 1 / 255, swapRB=True))
         rows = self.net.forward()[0].T
         class_ids = rows[:, 4:].argmax(axis=1)
@@ -41,28 +42,67 @@ class Detector:
                     output.append((label, scores[i], coords))
         return output
 
+    def predict_street(self, frame, confidence=0.25):
+        """Use letterbox padding for two enlarged views without another forward pass."""
+        height, width = frame.shape[:2]
+        scale = 640 / max(width, height)
+        full_height = round(height * scale)
+        pad = (640 - full_height) // 2
+        if pad < 85:
+            return self.predict(frame, confidence)
+        canvas = np.full((640, 640, 3), 114, dtype=np.uint8)
+        canvas[pad : pad + full_height] = cv2.resize(frame, (640, full_height))
+        crop_width = round(width * 0.55)
+        crop_height = min((pad - 20) * crop_width // 640, round(height * 0.52))
+        crop_y = round(height * 0.54 - crop_height / 2)
+        zoom = 640 / crop_width
+        strip_height = round(crop_height * zoom)
+        # Keep the original image at its normal letterbox position.
+        views = [(pad, full_height, 0, 0, scale)]
+        for left, row in ((0, 0), (width - crop_width, 640 - strip_height)):
+            crop = frame[crop_y : crop_y + crop_height, left : left + crop_width]
+            canvas[row : row + strip_height] = cv2.resize(crop, (640, strip_height))
+            views.append((row, strip_height, left, crop_y, zoom))
+        hits = []
+        for label, score, (x, y, right, bottom) in self.predict(canvas, confidence):
+            for view_index, (row, band, left, top, factor) in enumerate(views):
+                if not row <= (y + bottom) / 2 < row + band:
+                    continue
+                coords = (
+                    left + int(x / factor),
+                    top + int(max(y - row, 0) / factor),
+                    left + int(right / factor),
+                    top + int(min(bottom - row, band) / factor),
+                )
+                if view_index == 0 or (
+                    label == "person"
+                    and score >= 0.65
+                    and coords[3] - coords[1] < 0.45 * height
+                ):
+                    hits.append((label, score, coords))
+                break
+        # The same pedestrian can appear in the full view and a zoom strip.
+        people = [hit for hit in hits if hit[0] == "person"]
+        if len(people) < 2:
+            return hits
+        boxes = [(x, y, r - x, b - y) for _, _, (x, y, r, b) in people]
+        keep = cv2.dnn.NMSBoxes(boxes, [hit[1] for hit in people], confidence, 0.45)
+        return [hit for hit in hits if hit[0] != "person"] + [
+            people[int(i)] for i in keep
+        ]
+
 
 DEFAULT_CUT_DELTA = 30
 
 
-def thumbnail(frame, hits):
-    for label, score, (x, y, xx, yy) in hits:
-        cv2.rectangle(frame, (x,y), (xx,yy), (70,220,120), 2)
-        cv2.putText(frame, f"{label} {score:.2f}", (x,max(14,y-4)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (70,220,120), 1)
-    h,w = frame.shape[:2]
-    preview = cv2.resize(frame, (480,max(1,round(h*480/w))))
-    return cv2.imencode(".jpg", preview)[1].tobytes()
-
-
 def scan_video(path, detector, hz, consume, confidence=0.25, *, on_cut=None,
-               cut_delta=DEFAULT_CUT_DELTA, on_person_support=None):
+               cut_delta=DEFAULT_CUT_DELTA, street_layout=False):
     """Deliver one sample at a time and return the decoded video duration."""
     cap = cv2.VideoCapture(str(path))
     next_t, last_t = 0.0, -1.0
     previous = None
     confirm_at = None
-    probe = PedestrianProbe(hz) if on_person_support is not None else None
+    last_cut = float("-inf")
     try:
         fps = cap.get(cv2.CAP_PROP_FPS)
         if not cap.isOpened() or fps <= 0 or hz <= 0:
@@ -86,26 +126,30 @@ def scan_video(path, detector, hz, consume, confidence=0.25, *, on_cut=None,
                 cut = previous is not None and cv2.absdiff(previous, signature).mean() >= cut_delta
                 previous = signature
                 if cut:
+                    last_cut = t
                     on_cut(t)
-                    if probe:
-                        probe.cut(t)
                     confirm_at = t + 0.2
             confirm = confirm_at is not None and t + 0.00001 >= confirm_at
             if confirm:
                 confirm_at = None
             if not (regular or cut or confirm):
-                if probe:
-                    probe.remember(t, frame, next_t)
                 continue
             if regular:
                 next_t = (int((t + 0.00001) * hz) + 1) / hz
-            hits = detector.predict(frame, confidence)
-            if probe:
-                support = probe.check(t, frame, hits, detector)
-                if support:
-                    prior_t, prior_frame, hit = support
-                    on_person_support(prior_t, [hit], thumbnail(prior_frame, [hit]))
-            consume((t, hits, thumbnail(frame, hits) if hits else None))
+            if street_layout and t-last_cut >= 2:
+                hits = detector.predict_street(frame, confidence)
+            else:
+                hits = detector.predict(frame, confidence)
+            thumb = None
+            if hits:
+                for label, score, (x, y, xx, yy) in hits:
+                    cv2.rectangle(frame, (x,y), (xx,yy), (70,220,120), 2)
+                    cv2.putText(frame, f"{label} {score:.2f}", (x,max(14,y-4)),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (70,220,120), 1)
+                h,w = frame.shape[:2]
+                preview = cv2.resize(frame, (480,max(1,round(h*480/w))))
+                thumb = cv2.imencode(".jpg", preview)[1].tobytes()
+            consume((t, hits, thumb))
         if i == 0:
             raise ValueError("视频中没有可解码的帧")
         return last_t + 1/fps
