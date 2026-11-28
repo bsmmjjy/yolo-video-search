@@ -34,6 +34,8 @@ py -3.12 -m venv .venv
 
 对宽幅街景，后端可通过 `build(db, video_id, detector, hz, misses, street_layout=True)` 在整帧上下的填充区放入两块放大的街景区域，一次运行 YOLO 完成该帧检测。该选项在原始 KITTI 街景找回一个短段，独立测试未观察到召回提升，默认继续使用原采样方式。[三个漏检的截图、逐视频结果与复现步骤](docs/连续街景评测.md)
 
+用于前视道路视频的小行人检测可通过后端调用 `build(db, video_id, RoadsideDetector(), hz, misses)` 启用，检测器从 `detector` 导入。此模式在一张输入中保留整帧并放大道路附近的三个局部。它在部分 KITTI 素材上增加了误报，通用素材默认继续使用 `Detector()`。[27 段漏检归因及新视频验证](docs/短时行人复查.md)
+
 在已安装依赖的虚拟环境中运行：
 
 ```powershell
