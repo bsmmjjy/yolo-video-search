@@ -42,6 +42,7 @@ def export(source, output, width, height, person_head=None):
                     array[0] = fitted[f"{kind}_{i}"]
                     tensor.CopyFrom(numpy_helper.from_array(array, name))
     onnx.checker.check_model(model)
+    output.parent.mkdir(parents=True, exist_ok=True)
     onnx.save(model, output)
 
 

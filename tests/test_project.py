@@ -9,7 +9,7 @@ import numpy as np
 from evaluate import metrics
 from detector import Detector, RoadsideDetector, scan_video
 from indexer import ShotSegments, segments
-from storage import build, connect, ingest, search
+from storage import build, connect, ingest, pedestrian_gap_records, search
 
 
 def sample(t, hit=True):
@@ -70,6 +70,26 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(results["person"]["end"], .8)
         self.assertEqual(results["person"]["peak"], .6)
         self.assertEqual((results["car"]["start"], results["car"]["end"]), (.6, 1.0))
+
+    def test_probe_respects_existing_people_and_cuts(self):
+        box = (4, 8, 20, 60)
+        checked = []
+
+        def scan(path, detector, hz, consume, *, confidence, phase, include_time):
+            self.assertEqual((hz, phase, confidence), (2, .25, .35))
+            for t in (.25, .75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75, 4.25):
+                hits = []
+                if include_time(t):
+                    checked.append(t)
+                    if t in (.75, 1.75, 2.75, 3.75):
+                        hits = [("person", .94, box)]
+                consume((t, hits, b"jpeg"))
+
+        original = [dict(label="person", start=1.5, end=2)]
+        with patch("storage.scan_video", side_effect=scan):
+            added = pedestrian_gap_records("video", None, original, 4.5, [2.8])
+        self.assertNotIn(1.75, checked)
+        self.assertEqual([(r["start"], r["end"]) for r in added], [(.5, 1.0), (3.5, 4.0)])
 
     def test_hard_cut_between_regular_samples(self):
         # At 1 Hz neither regular sample sees the white shot at 0.4–0.6 s.
