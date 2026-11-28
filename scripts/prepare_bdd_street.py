@@ -23,7 +23,7 @@ def runs(flags):
             start = None
 
 
-def choose(labels, final_set=False, recall_set=False, interior_set=False):
+def choose(labels, final_set=False, recall_set=False, interior_set=False, second_interior=False):
     videos = {}
     for path in sorted(labels.namelist()):
         if "/val/" not in path or not path.endswith(".json"):
@@ -46,7 +46,8 @@ def choose(labels, final_set=False, recall_set=False, interior_set=False):
                 if 0 < a < b < len(rows) and b - a <= 10
             ]
             if begins:
-                start = min(len(rows) - FRAMES_PER_CLIP, max(0, min(begins) - 10))
+                lead = 8 + len(picked) % 5 if arm == "phase-varied" else 10
+                start = min(len(rows) - FRAMES_PER_CLIP, max(0, min(begins) - lead))
                 picked.append((name, rows[start : start + FRAMES_PER_CLIP], arm))
                 used.add(name)
             if len(picked) == count:
@@ -65,14 +66,17 @@ def choose(labels, final_set=False, recall_set=False, interior_set=False):
     first = short_windows(12, ("pedestrian", "car"), "short-enriched")
     first.extend(controls(8))
     first.extend(short_windows(20, ("pedestrian",), "short-pedestrian"))
-    if not (final_set or recall_set or interior_set):
+    if not (final_set or recall_set or interior_set or second_interior):
         return first
     final = short_windows(16, ("pedestrian",), "short-pedestrian")
     final.extend(controls(4))
-    if recall_set or interior_set:
+    if recall_set or interior_set or second_interior:
         recall = short_windows(16, ("pedestrian",), "short-pedestrian") + controls(4)
-        if interior_set:
-            return short_windows(12, ("pedestrian",), "short-pedestrian") + controls(4)
+        if interior_set or second_interior:
+            interior = short_windows(12, ("pedestrian",), "short-pedestrian") + controls(4)
+            if second_interior:
+                return short_windows(16, ("pedestrian",), "phase-varied") + controls(4)
+            return interior
         return recall
     return final
 
@@ -106,10 +110,10 @@ def encode_video(output, frames, image_archive, by_name):
     )
 
 
-def prepare(out, labels_path, images_path, final_set=False, recall_set=False, interior_set=False):
+def prepare(out, labels_path, images_path, final_set=False, recall_set=False, interior_set=False, second_interior=False):
     out.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(labels_path) as labels:
-        selected = choose(labels, final_set, recall_set, interior_set)
+        selected = choose(labels, final_set, recall_set, interior_set, second_interior)
     with zipfile.ZipFile(images_path) as images:
         by_name = {
             Path(i.filename).name: i
@@ -148,8 +152,9 @@ if __name__ == "__main__":
     parser.add_argument("--final-set", action="store_true")
     parser.add_argument("--recall-set", action="store_true")
     parser.add_argument("--interior-set", action="store_true")
+    parser.add_argument("--second-interior", action="store_true")
     args = parser.parse_args()
     out = args.out or Path(
-        ".cache/bdd-interior" if args.interior_set else ".cache/bdd-recall" if args.recall_set else ".cache/bdd-final" if args.final_set else ".cache/bdd-street"
+        ".cache/bdd-interior2" if args.second_interior else ".cache/bdd-interior" if args.interior_set else ".cache/bdd-recall" if args.recall_set else ".cache/bdd-final" if args.final_set else ".cache/bdd-street"
     )
-    prepare(out, args.labels, args.images, args.final_set, args.recall_set, args.interior_set)
+    prepare(out, args.labels, args.images, args.final_set, args.recall_set, args.interior_set, args.second_interior)

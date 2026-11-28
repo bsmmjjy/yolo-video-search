@@ -10,17 +10,19 @@ ZH = {"person": "行人", "car": "汽车"}
 
 
 class Detector:
-    def __init__(self, model=MODEL):
+    def __init__(self, model=MODEL, *, input_size=(640, 640)):
+        self.input_size = input_size
         self.net = cv2.dnn.readNetFromONNX(str(model))
 
     def predict(self, frame, confidence=0.25):
         h, w = frame.shape[:2]
-        scale = min(640 / w, 640 / h)
+        width, height = self.input_size
+        scale = min(width / w, height / h)
         nw, nh = round(w * scale), round(h * scale)
-        left, top = (640 - nw) // 2, (640 - nh) // 2
+        left, top = (width - nw) // 2, (height - nh) // 2
         canvas = frame
-        if (h, w) != (640, 640):
-            canvas = np.full((640, 640, 3), 114, dtype=np.uint8)
+        if (h, w) != (height, width):
+            canvas = np.full((height, width, 3), 114, dtype=np.uint8)
             canvas[top:top + nh, left:left + nw] = cv2.resize(frame, (nw, nh))
         self.net.setInput(cv2.dnn.blobFromImage(canvas, 1 / 255, swapRB=True))
         rows = self.net.forward()[0].T
@@ -138,10 +140,10 @@ DEFAULT_CUT_DELTA = 30
 
 
 def scan_video(path, detector, hz, consume, confidence=0.25, *, on_cut=None,
-               cut_delta=DEFAULT_CUT_DELTA, street_layout=False):
+               cut_delta=DEFAULT_CUT_DELTA, street_layout=False, phase=0.0, include_time=None):
     """Deliver one sample at a time and return the decoded video duration."""
     cap = cv2.VideoCapture(str(path))
-    next_t, last_t = 0.0, -1.0
+    next_t, last_t = phase, -1.0
     previous = None
     confirm_at = None
     last_cut = float("-inf")
@@ -157,6 +159,11 @@ def scan_video(path, detector, hz, consume, confidence=0.25, *, on_cut=None,
             last_t = t
             i += 1
             regular = t + 0.00001 >= next_t
+            if regular:
+                next_t = phase + (int((t - phase + 0.00001) * hz) + 1) / hz
+                if include_time is not None and not include_time(t):
+                    consume((t, [], None))
+                    continue
             if not regular and on_cut is None:
                 continue
             ok, frame = cap.retrieve()
@@ -176,8 +183,6 @@ def scan_video(path, detector, hz, consume, confidence=0.25, *, on_cut=None,
                 confirm_at = None
             if not (regular or cut or confirm):
                 continue
-            if regular:
-                next_t = (int((t + 0.00001) * hz) + 1) / hz
             if street_layout and t-last_cut >= 2:
                 hits = detector.predict_street(frame, confidence)
             else:
