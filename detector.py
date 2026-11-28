@@ -26,7 +26,19 @@ class Detector:
             canvas[top:top + nh, left:left + nw] = cv2.resize(frame, (nw, nh))
         self.net.setInput(cv2.dnn.blobFromImage(canvas, 1 / 255, swapRB=True))
         rows = self.net.forward()[0].T
-        class_ids = rows[:, 4:].argmax(axis=1)
+        if rows.shape[1] == 85:
+            scores = rows[:, 84]
+            selected = rows[scores >= .2]
+            self.person_hints = []
+            for q in sorted(selected, key=lambda q: -q[84]):
+                x, y, bw, bh = q[:4]
+                box = (max(0, int((x-bw/2-left)/scale)), max(0, int((y-bh/2-top)/scale)),
+                       min(w, int((x+bw/2-left)/scale)), min(h, int((y+bh/2-top)/scale)))
+                if box[2] > box[0] and box[3] > box[1]:
+                    self.person_hints.append((float(q[84]), box))
+                if len(self.person_hints) == 12:
+                    break
+        class_ids = rows[:, 4:84].argmax(axis=1)
         output = []
         for class_id, label in LABELS.items():
             selected = rows[(class_ids == class_id) & (rows[:, 4 + class_id] >= confidence)]

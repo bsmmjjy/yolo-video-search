@@ -14,13 +14,15 @@ from evaluate_short import CountingNetwork
 from storage import build, connect, ingest
 
 
-def benchmark(directory, output, repeats, timing=False, rect=None, probe_model=None):
+def benchmark(directory, output, repeats, timing=False, rect=None, probe_model=None, hint_model=None):
     with (directory / "truth.csv").open(encoding="utf-8") as f:
         truth = [dict(r, start=float(r["start"]), end=float(r["end"])) for r in csv.DictReader(f)]
     detectors = {"base": Detector()}
     probe = None
     if probe_model:
         detectors["probe"] = Detector()
+        if hint_model:
+            detectors["selective"] = Detector(hint_model)
         probe = Detector(probe_model, input_size=(832, 480))
     elif rect:
         model, width, height = rect
@@ -47,10 +49,10 @@ def benchmark(directory, output, repeats, timing=False, rect=None, probe_model=N
                     detector = detectors[mode]
                     batch = []
                     for name, key in videos:
-                        supplement = probe if mode == "probe" else None
+                        supplement = probe if mode in ("probe","selective") else None
                         before = detector.net.calls + (supplement.net.calls if supplement else 0)
                         tic = time.perf_counter()
-                        build(db, key, detector, hz, misses, midpoint_people=bool(rect or probe_model) or mode == "midpoint", person_probe=supplement)
+                        build(db, key, detector, hz, misses, midpoint_people=bool(rect or probe_model) or mode == "midpoint", person_probe=supplement, selective=mode=="selective")
                         elapsed = time.perf_counter() - tic
                         pred = [dict(r, video=name) for r in db.execute(
                             "SELECT label,start,end FROM clips WHERE video_id=? ORDER BY start,label", (key,)
@@ -89,6 +91,7 @@ if __name__ == "__main__":
     parser.add_argument("--timing", action="store_true", help="compare pedestrian boundaries at the React defaults of 2 Hz and one miss")
     parser.add_argument("--rect", nargs=3, metavar=("MODEL", "WIDTH", "HEIGHT"))
     parser.add_argument("--probe-model", type=Path)
+    parser.add_argument("--hint-model", type=Path)
     args = parser.parse_args()
     cv2.setNumThreads(4)
-    benchmark(args.directory, args.out, args.repeats, args.timing, args.rect, args.probe_model)
+    benchmark(args.directory, args.out, args.repeats, args.timing, args.rect, args.probe_model, args.hint_model)

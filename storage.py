@@ -6,6 +6,7 @@ from pathlib import Path
 
 from detector import scan_video
 from indexer import SegmentBuilder, ShotSegments
+from selective_probe import selective_records
 
 ROOT = Path(__file__).resolve().parent
 
@@ -100,7 +101,7 @@ def pedestrian_gap_records(path, probe, records, duration, cuts):
     return result
 
 
-def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people=None, person_probe=None):
+def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people=None, person_probe=None, selective=False):
     row = db.execute("SELECT * FROM videos WHERE id=?", (key,)).fetchone()
     if midpoint_people is None:
         midpoint_people = hz == 2 and misses == 1 and not street_layout
@@ -111,11 +112,19 @@ def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people
             cuts.append(t)
             builder.cut(t)
 
-        duration = scan_video(row["path"], detector, hz, builder.add, on_cut=cut if person_probe is not None else builder.cut,
+        hints = []
+        def regular(sample):
+            builder.add(sample)
+            hints.append((sample[0], detector.person_hints))
+
+        duration = scan_video(row["path"], detector, hz, regular if selective else builder.add, on_cut=cut if person_probe is not None else builder.cut,
                               street_layout=street_layout)
         records = builder.finish(duration)
         if person_probe is not None and hz == 2 and misses == 1:
-            records.extend(pedestrian_gap_records(row["path"], person_probe, records, duration, cuts))
+            if selective:
+                records.extend(selective_records(row["path"], person_probe, records, duration, cuts, hints))
+            else:
+                records.extend(pedestrian_gap_records(row["path"], person_probe, records, duration, cuts))
         with db:
             db.execute("DELETE FROM clips WHERE video_id=?", (key,))
             db.executemany("INSERT INTO clips VALUES(?,?,?,?,?,?,?)",

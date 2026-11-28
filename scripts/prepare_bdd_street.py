@@ -81,6 +81,29 @@ def choose(labels, final_set=False, recall_set=False, interior_set=False, second
     return final
 
 
+def choose_train_holdout(labels, available):
+    """Take controls and complete short pedestrian events from the unused train-1 archive."""
+    controls, targeted = [], []
+    for path in sorted(labels.namelist()):
+        name = Path(path).stem
+        if "/train/" not in path or name not in available:
+            continue
+        rows = sorted(json.loads(labels.read(path)), key=lambda r:r["frameIndex"])
+        if len(rows) < FRAMES_PER_CLIP:
+            continue
+        if len(controls) < 4:
+            controls.append((name, rows[:FRAMES_PER_CLIP], "control"))
+            continue
+        visible = [any(o["category"] == "pedestrian" for o in r["labels"]) for r in rows]
+        first = next((a for a,b in runs(visible) if 0 < a < b < len(rows) and b-a <= 10), None)
+        if first is not None:
+            start = max(0, min(len(rows)-FRAMES_PER_CLIP, first-8-len(targeted)%5))
+            targeted.append((name, rows[start:start+FRAMES_PER_CLIP], "short-pedestrian"))
+        if len(targeted) == 20:
+            break
+    return controls + targeted
+
+
 def encode_video(output, frames, image_archive, by_name):
     command = [
         imageio_ffmpeg.get_ffmpeg_exe(),
@@ -110,16 +133,20 @@ def encode_video(output, frames, image_archive, by_name):
     )
 
 
-def prepare(out, labels_path, images_path, final_set=False, recall_set=False, interior_set=False, second_interior=False):
+def prepare(out, labels_path, images_path, final_set=False, recall_set=False, interior_set=False, second_interior=False, train_holdout=False):
     out.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(labels_path) as labels:
-        selected = choose(labels, final_set, recall_set, interior_set, second_interior)
     with zipfile.ZipFile(images_path) as images:
         by_name = {
             Path(i.filename).name: i
             for i in images.infolist()
             if i.filename.endswith(".jpg")
         }
+        with zipfile.ZipFile(labels_path) as labels:
+            if train_holdout:
+                available = {Path(entry.filename).parent.name for entry in by_name.values()}
+                selected = choose_train_holdout(labels, available)
+            else:
+                selected = choose(labels, final_set, recall_set, interior_set, second_interior)
         for name, frames, _ in selected:
             encode_video(out / (name + ".mp4"), frames, images, by_name)
     truth, manifest = [], []
@@ -153,8 +180,9 @@ if __name__ == "__main__":
     parser.add_argument("--recall-set", action="store_true")
     parser.add_argument("--interior-set", action="store_true")
     parser.add_argument("--second-interior", action="store_true")
+    parser.add_argument("--train-holdout", action="store_true")
     args = parser.parse_args()
     out = args.out or Path(
-        ".cache/bdd-interior2" if args.second_interior else ".cache/bdd-interior" if args.interior_set else ".cache/bdd-recall" if args.recall_set else ".cache/bdd-final" if args.final_set else ".cache/bdd-street"
+        ".cache/bdd-selective" if args.train_holdout else ".cache/bdd-interior2" if args.second_interior else ".cache/bdd-interior" if args.interior_set else ".cache/bdd-recall" if args.recall_set else ".cache/bdd-final" if args.final_set else ".cache/bdd-street"
     )
-    prepare(out, args.labels, args.images, args.final_set, args.recall_set, args.interior_set, args.second_interior)
+    prepare(out, args.labels, args.images, args.final_set, args.recall_set, args.interior_set, args.second_interior, args.train_holdout)
