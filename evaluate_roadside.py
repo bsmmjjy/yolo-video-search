@@ -45,7 +45,9 @@ def benchmark(directory, output, repeats, timing=False, rect=None, probe_model=N
                 with path.open("rb") as f:
                     videos.append((path.name, ingest(db, home, path.name, f)))
             for run in range(repeats):
-                for mode in (detectors if run % 2 == 0 else reversed(detectors)):
+                modes = list(detectors)
+                offset = run % len(modes)
+                for mode in modes[offset:] + modes[:offset]:
                     detector = detectors[mode]
                     batch = []
                     for name, key in videos:

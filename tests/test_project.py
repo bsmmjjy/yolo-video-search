@@ -8,6 +8,7 @@ import numpy as np
 
 from evaluate import metrics
 from detector import Detector, RoadsideDetector, scan_video
+from selective_probe import selective_records
 from indexer import ShotSegments, segments
 from storage import build, connect, ingest, pedestrian_gap_records, search
 
@@ -70,6 +71,33 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(results["person"]["end"], .8)
         self.assertEqual(results["person"]["peak"], .6)
         self.assertEqual((results["car"]["start"], results["car"]["end"]), (.6, 1.0))
+
+    def test_selective_probe_uses_a_neighbor_and_keeps_verified_thumbnail(self):
+        frame = np.zeros((100, 200, 3), dtype=np.uint8)
+        hint = (.8, (80,30,90,50))
+        samples = [(0, []), (.5, []), (1, [hint]), (1.5, []), (2, [])]
+        # For this box the crop begins at (35, 0).
+        class Probe:
+            def predict(self, crop, confidence):
+                self.shape = crop.shape
+                return [("person", .9, (45,30,55,50))]
+
+        def scan(path, verifier, hz, consume, *, confidence, phase, include_time):
+            for t in (.25,.75,1.25,1.75):
+                hits = verifier.predict(frame, confidence) if include_time(t) else []
+                consume((t,hits,b"verified" if hits else None))
+
+        model = Probe()
+        with patch("selective_probe.scan_video", side_effect=scan):
+            found = selective_records("demo", model, [], 2, [], samples)
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0]["thumb"], b"verified")
+            self.assertEqual(found[0]["score"], .9)
+            self.assertLess(model.shape[1], frame.shape[1])
+            self.assertEqual(selective_records("demo", model, [dict(label="person",start=.6,end=1.4)], 2, [], samples), [])
+        with patch("selective_probe.scan_video") as run:
+            self.assertEqual(selective_records("demo", model, [], 2, [], [(0,[])]), [])
+            run.assert_not_called()
 
     def test_probe_respects_existing_people_and_cuts(self):
         box = (4, 8, 20, 60)
