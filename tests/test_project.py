@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from evaluate import metrics
-from detector import Detector, scan_video
+from detector import Detector, RoadsideDetector, scan_video
 from indexer import ShotSegments, segments
 from storage import build, connect, ingest, search
 
@@ -32,6 +32,22 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(forward.call_args.args[0].shape, (640, 640, 3))
         self.assertCountEqual(result, [("person", .82, (264, 130, 280, 163)),
                                        ("car", .88, (45, 15, 90, 60))])
+
+    def test_roadside_strips_preserve_coordinates_and_classes(self):
+        detector = RoadsideDetector.__new__(RoadsideDetector)
+        # 960x540 -> full view 448x252, three 640x121 strips beginning at y=260.
+        hits = [("person", .8, (0, 260, 64, 320)),
+                ("person", .7, (146, 96, 157, 110)),
+                ("car", .9, (0, 389, 64, 449)),
+                ("car", .8, (0, 0, 112, 126)),
+                ("person", .35, (250, 390, 300, 420))]
+        with patch.object(Detector, "predict", return_value=hits) as forward:
+            result = detector.predict(np.zeros((540, 960, 3), dtype=np.uint8))
+        forward.assert_called_once()
+        self.assertEqual(forward.call_args.args[0].shape, (640, 640, 3))
+        self.assertCountEqual(result, [("person", .8, (0, 206, 33, 237)),
+                                       ("person", .7, (312, 205, 336, 235)),
+                                       ("car", .8, (0, 0, 240, 270))])
 
     def test_person_onset_estimate_uses_previous_observation(self):
         box = (0, 0, 10, 10)

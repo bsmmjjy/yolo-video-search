@@ -81,15 +81,57 @@ class Detector:
                 ):
                     hits.append((label, score, coords))
                 break
-        # The same pedestrian can appear in the full view and a zoom strip.
-        people = [hit for hit in hits if hit[0] == "person"]
-        if len(people) < 2:
-            return hits
-        boxes = [(x, y, r - x, b - y) for _, _, (x, y, r, b) in people]
-        keep = cv2.dnn.NMSBoxes(boxes, [hit[1] for hit in people], confidence, 0.45)
-        return [hit for hit in hits if hit[0] != "person"] + [
-            people[int(i)] for i in keep
-        ]
+        return suppress_duplicate_people(hits, confidence)
+
+
+def suppress_duplicate_people(hits, confidence):
+    people = [hit for hit in hits if hit[0] == "person"]
+    if len(people) < 2:
+        return hits
+    boxes = [(x, y, r - x, b - y) for _, _, (x, y, r, b) in people]
+    keep = cv2.dnn.NMSBoxes(boxes, [hit[1] for hit in people], confidence, 0.45)
+    return [hit for hit in hits if hit[0] != "person"] + [people[int(i)] for i in keep]
+
+
+class RoadsideDetector(Detector):
+    """One full view plus three enlarged roadside strips for landscape dashcam footage."""
+
+    def predict(self, frame, confidence=0.25):
+        height, width = frame.shape[:2]
+        if height > width * .75 or width < 448:
+            return super().predict(frame, confidence)
+
+        canvas = np.full((640, 640, 3), 114, dtype=np.uint8)
+        full_width = 448
+        full_height = round(height * full_width / width)
+        canvas[:full_height, :full_width] = cv2.resize(frame, (full_width, full_height))
+        # Three adjacent views overlap by 8% of a crop to protect targets on a seam.
+        crop_width = round(width / (3 - 2 * .08))
+        strip_height = (640 - full_height) // 3 - 8
+        crop_height = min(height, round(strip_height * crop_width / 640))
+        crop_y = max(0, min(height - crop_height, round(.44 * height - crop_height / 2)))
+        views = [(0, full_width, full_height, 0, 0, width, height)]
+        for i in range(3):
+            left = round(i * (width - crop_width) / 2)
+            row = full_height + i * (strip_height + 8) + 8
+            crop = frame[crop_y:crop_y+crop_height, left:left+crop_width]
+            canvas[row:row+strip_height] = cv2.resize(crop, (640, strip_height))
+            views.append((row, 640, strip_height, left, crop_y, crop_width, crop_height))
+
+        hits = []
+        for label, score, (x, y, right, bottom) in super().predict(canvas, confidence):
+            for row, w, h, left, top, source_w, source_h in views:
+                if (x + right) / 2 >= w or not row <= (y + bottom) / 2 < row + h:
+                    continue
+                if row == 0 or (label == "person" and score >= .4):
+                    coords = (left + int(x * source_w / w),
+                              top + int(max(0, y-row) * source_h / h),
+                              left + int(min(w, right) * source_w / w),
+                              top + int(min(h, bottom-row) * source_h / h))
+                    if coords[2] > coords[0] and coords[3] > coords[1]:
+                        hits.append((label, score, coords))
+                break
+        return suppress_duplicate_people(hits, confidence)
 
 
 DEFAULT_CUT_DELTA = 30
