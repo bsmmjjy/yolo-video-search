@@ -1,0 +1,11 @@
+video,split,label,start,end
+kitti_0000.mp4,dev,car,3.0,6.0
+kitti_0000.mp4,dev,person,5.8,6.0
+kitti_0002.mp4,dev,car,0.0,6.0
+kitti_0002.mp4,dev,person,1.4,6.0
+kitti_0003.mp4,dev,car,0.0,6.0
+kitti_0012.mp4,test,car,0.0,6.0
+kitti_0012.mp4,test,person,1.4,6.0
+kitti_0017.mp4,test,person,0.0,6.0
+kitti_0018.mp4,test,car,2.6,4.2
+kitti_0018.mp4,test,car,5.4,6.0

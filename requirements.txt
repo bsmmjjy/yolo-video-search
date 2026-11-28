@@ -1,0 +1,6 @@
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+streamlit==1.67.0
+imageio-ffmpeg==0.8.2
+requests==2.34.2
+
