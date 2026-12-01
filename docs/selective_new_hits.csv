@@ -1,0 +1,5 @@
+video,label,start,end,indexed_start,indexed_end,peak,peak_iou,best_inside_iou
+00091078-875c1f73.mp4,person,1.6,3.6,1.7000000000000002,2.7,1.8,0.0,0.0
+0010bf16-9ee17cd9.mp4,person,2.4,3.0,2.2,2.9000000000000004,2.8,0.754,0.782
+0010bf16-9ee17cd9.mp4,person,3.4,5.0,3.7,4.9,4.4,0.815,0.876
+002ab96a-a96704f9.mp4,person,1.4,2.8,1.9,2.7,2.4,0.0,0.0

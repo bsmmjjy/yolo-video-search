@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import time
 from contextlib import closing
 from pathlib import Path
@@ -23,9 +24,10 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Respon
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from detector import Detector, ZH
+from detector import Detector, PAIR, ZH
 from preview import excerpt
-from storage import ROOT, build, connect, ingest, search
+from marked_video import marked_video
+from storage import ROOT, build, connect, ingest
 
 SHORT_SHOT_SECONDS = 2.0
 
@@ -44,6 +46,9 @@ LABEL_ALIASES: dict[str, str | None] = {
     "车": "car",
     "轿车": "car",
     "车辆": "car",
+    **{alias: label for label, zh in ZH.items() for alias in (zh, label)},
+    "单车": "bicycle", "公交": "bus", "巴士": "bus", "小狗": "dog", "小猫": "cat",
+    "书包": "backpack", "水瓶": "bottle", "飞鸟": "bird",
     "car": "car",
     "cars": "car",
     "vehicle": "car",
@@ -53,8 +58,12 @@ LABEL_ALIASES: dict[str, str | None] = {
 def parse_label_query(raw: str) -> tuple[str | None, bool]:
     """解析检索关键词，返回 (label_or_none, is_valid)。"""
     normalized = (raw or "").strip().lower()
+    normalized = normalized.removesuffix("的片段").removesuffix("同时出现").removesuffix("同框").strip()
     if normalized in LABEL_ALIASES:
         return LABEL_ALIASES[normalized], True
+    parts = re.split(r"\s*(?:和|与|\+|\band\b)\s*", normalized)
+    if len(parts) == 2 and {LABEL_ALIASES.get(part) for part in parts} == {"person", "car"}:
+        return PAIR, True
     return None, False
 
 
@@ -73,7 +82,8 @@ def _build_clip_urls(video_id: str, label: str, start: float) -> dict[str, str]:
         "thumb_url": f"/api/thumbs/{quote(video_id)}/{quote(label)}/{float(start):.6f}",
         "excerpt_url": f"/api/media/excerpt?{qs}",
         "download_url": f"/api/media/excerpt?{qs}&download=1",
-        "original_url": f"/api/media/original/{quote(video_id)}",
+        "original_url": f"/api/media/excerpt?{qs}&context=1",
+        "clean_original_url": f"/api/media/original/{quote(video_id)}",
     }
 
 
@@ -169,23 +179,24 @@ def query_clips(
             "items": [],
         }
 
-    raw_rows = (
-        list(search(db, "person")) + list(search(db, "car"))
-        if label is None
-        else list(search(db, label))
+    # The client loads thumbnails separately. Keep image blobs out of the list query.
+    conditions = ["c.score >= ?"]
+    params = [float(min_score) - 1e-9]
+    if label:
+        conditions.append("c.label = ?")
+        params.append(label)
+    if video_id and video_id != "ALL":
+        conditions.append("v.id = ?")
+        params.append(video_id)
+    raw_rows = db.execute(
+        "SELECT v.id,v.name,v.duration AS video_duration,c.label,c.start,c.end,c.score,c.peak "
+        "FROM clips c JOIN videos v ON v.id=c.video_id WHERE " + " AND ".join(conditions)
+        + " ORDER BY c.label DESC,v.name,v.id,c.start", params
     )
-    durations = {
-        r["id"]: float(r["duration"] or 0.0)
-        for r in db.execute("SELECT id, duration FROM videos").fetchall()
-    }
 
     items: list[dict[str, Any]] = []
     for r in raw_rows:
-        if video_id and video_id != "ALL" and r["id"] != video_id:
-            continue
         score = float(r["score"])
-        if score < float(min_score) - 1e-9:
-            continue
         start = float(r["start"])
         end = float(r["end"])
         short = is_short_shot(start, end)
@@ -200,14 +211,14 @@ def query_clips(
                 "id": r["id"],
                 "name": r["name"],
                 "label": r["label"],
-                "label_zh": ZH.get(r["label"], r["label"]),
+                "label_zh": ("行人和汽车" if r["label"] == PAIR else ZH[r["label"]]),
                 "start": start,
                 "end": end,
                 "duration": max(0.0, end - start),
                 "peak": float(r["peak"]),
                 "score": score,
                 "is_short": short,
-                "video_duration": durations.get(r["id"], 0.0),
+                "video_duration": float(r["video_duration"] or 0.0),
                 **urls,
             }
         )
@@ -283,20 +294,20 @@ def create_app(home: Path | None = None) -> Starlette:
             if not uploads:
                 return JSONResponse({"error": "未收到上传文件"}, status_code=400)
 
-            imported = []
-            with closing(connect(resolved_home)) as db:
-                for item in uploads:
-                    filename = getattr(item, "filename", None) or ""
-                    if not filename.lower().endswith(".mp4"):
-                        return JSONResponse(
-                            {"error": f"仅支持 MP4 文件：{filename or '未命名'}"},
-                            status_code=400,
-                        )
-                    await item.seek(0)
-                    key = await asyncio.to_thread(ingest, db, resolved_home, filename, item.file)
-                    imported.append({"id": key, "name": Path(filename).name})
-                summary = fetch_library_summary(db)
-            return JSONResponse({"imported": len(imported), "items": imported, "summary": summary})
+            for item in uploads:
+                filename = getattr(item, "filename", None) or ""
+                if not filename.lower().endswith(".mp4"):
+                    return JSONResponse({"error": f"仅支持 MP4 文件：{filename or '未命名'}"}, status_code=400)
+
+            def import_files():
+                imported = []
+                with closing(connect(resolved_home)) as db:
+                    for item in uploads:
+                        key = ingest(db, resolved_home, item.filename, item.file)
+                        imported.append({"id": key, "name": Path(item.filename).name})
+                    return {"imported": len(imported), "items": imported, "summary": fetch_library_summary(db)}
+
+            return JSONResponse(await asyncio.to_thread(import_files))
         finally:
             await form.close()
 
@@ -352,6 +363,10 @@ def create_app(home: Path | None = None) -> Starlette:
                 )
                 return
 
+            def build_video(key):
+                with closing(connect(resolved_home)) as worker_db:
+                    build(worker_db, key, net, hz, misses)
+
             net = await asyncio.to_thread(Detector)
             ok_count = 0
             error_count = 0
@@ -367,7 +382,7 @@ def create_app(home: Path | None = None) -> Starlette:
                         },
                     )
                     try:
-                        await asyncio.to_thread(build, db, v["id"], net, hz, misses)
+                        await asyncio.to_thread(build_video, v["id"])
                         ok_count += 1
                         yield _sse_pack(
                             "item_done",
@@ -451,7 +466,7 @@ def create_app(home: Path | None = None) -> Starlette:
                     "id": video_id,
                     "name": video["name"],
                     "label": r["label"],
-                    "label_zh": ZH.get(r["label"], r["label"]),
+                    "label_zh": ("行人和汽车" if r["label"] == PAIR else ZH[r["label"]]),
                     "start": start,
                     "end": end,
                     "duration": max(0.0, end - start),
@@ -517,7 +532,10 @@ def create_app(home: Path | None = None) -> Starlette:
         if not row:
             return JSONResponse({"error": "未找到对应片段"}, status_code=404)
         hit = dict(row)
-        clip_path = await asyncio.to_thread(excerpt, resolved_home, hit)
+        if download or qp.get("clean") == "1":
+            clip_path = await asyncio.to_thread(excerpt, resolved_home, hit)
+        else:
+            clip_path = await asyncio.to_thread(marked_video, resolved_home, hit, qp.get("context") == "1")
         stem = Path(hit["name"]).stem
         export_name = f"{stem}_{hit['label']}_{hit['start']:.2f}s-{hit['end']:.2f}s.mp4"
         if download:
@@ -542,7 +560,11 @@ def create_app(home: Path | None = None) -> Starlette:
             status_code=503,
         )
 
+    async def api_labels(request: Request) -> JSONResponse:
+        return JSONResponse({"labels": ZH, "combinations": {PAIR: ["person", "car"]}})
+
     routes: list[Route | Mount] = [
+        Route("/api/labels", api_labels),
         Route("/api/health", api_health),
         Route("/api/summary", api_summary),
         Route("/api/videos", api_videos),

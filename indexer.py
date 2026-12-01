@@ -3,33 +3,47 @@ from detector import ZH
 
 
 class SegmentBuilder:
-    def __init__(self, hz, misses, singleton_confidence=0.5):
+    def __init__(self, hz, misses, singleton_confidence=0.5, *, estimate_person_start=False, midpoint_people=False, labels=ZH):
+        self.labels = labels
         self.step = 1 / hz
         self.singleton_confidence = singleton_confidence
         self.misses = misses
         self.active = {}
         self.skipped = {}
         self.closed = []
+        self.midpoint_people = midpoint_people
+        self.estimate_person_start = estimate_person_start
+        self.last_sample = None
 
     def add(self, sample):
         t, hits, thumb = sample
-        for label in ZH:
+        for label in self.labels:
             score = max((s for name, s, _ in hits if name == label), default=None)
             if score is None:
                 if label in self.active:
-                    self.active[label]["end"] = min(self.active[label]["end"], t)
+                    end = min(self.active[label]["end"], t)
+                    if self.midpoint_people and label == "person" and self.skipped[label] == 0:
+                        end = (self.last_sample + end) / 2
+                    self.active[label]["end"] = end
                     self.skipped[label] += 1
                     if self.skipped[label] > self.misses:
                         self.closed.append(self.active.pop(label))
                 continue
             self.skipped[label] = 0
             if label not in self.active:
-                self.active[label] = dict(label=label, start=t, score=score, thumb=thumb, peak=t, hits=0)
+                start = t
+                if label == "person" and self.last_sample is not None:
+                    if self.midpoint_people:
+                        start = (self.last_sample + t) / 2
+                    elif self.estimate_person_start:
+                        start -= .25 * (t - self.last_sample)
+                self.active[label] = dict(label=label, start=start, score=score, thumb=thumb, peak=t, hits=0)
             interval = self.active[label]
             interval["hits"] += 1
             if score > interval["score"]:
                 interval.update(score=score, thumb=thumb, peak=t)
             interval["end"] = t + self.step
+        self.last_sample = t
 
     def finish(self, duration):
         intervals = self.closed + list(self.active.values())
@@ -57,14 +71,16 @@ SHORT_SECONDS = 2.0
 
 class ShotSegments:
     """Pool short-shot evidence; keep ordinary temporal indexing for longer shots."""
-    def __init__(self, hz, misses, cut_confidence=CUT_CONFIDENCE):
+    def __init__(self, hz, misses, cut_confidence=CUT_CONFIDENCE, *, estimate_person_start=False, midpoint_people=False):
         self.hz = hz
         self.misses = misses
         self.cut_confidence = cut_confidence
+        self.midpoint_people = midpoint_people
+        self.estimate_person_start = estimate_person_start
         self.start = 0.0
         self.has_cut = False
         self.early = []
-        self.builder = SegmentBuilder(hz, misses)
+        self.builder = SegmentBuilder(hz, misses, estimate_person_start=estimate_person_start, midpoint_people=midpoint_people)
         self.records = []
 
     def add(self, sample):
@@ -94,7 +110,7 @@ class ShotSegments:
         self._close(t)
         self.start = t
         self.early.clear()
-        self.builder = SegmentBuilder(self.hz, self.misses)
+        self.builder = SegmentBuilder(self.hz, self.misses, estimate_person_start=self.estimate_person_start, midpoint_people=self.midpoint_people)
 
     def finish(self, duration):
         self._close(duration)

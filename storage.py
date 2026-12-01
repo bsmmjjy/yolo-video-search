@@ -4,8 +4,9 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from detector import scan_video
-from indexer import ShotSegments
+from detector import PAIR, scan_video
+from indexer import SegmentBuilder, ShotSegments
+from selective_probe import selective_records
 
 ROOT = Path(__file__).resolve().parent
 
@@ -26,10 +27,11 @@ def connect(home):
        CREATE INDEX IF NOT EXISTS by_label ON clips(label,video_id,start);
     """)
     # Keep old results searchable while the new segment rule awaits a rebuild.
-    if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version < 6:
         with db:
             db.execute("UPDATE videos SET status='待更新' WHERE hz IS NOT NULL")
-            db.execute("PRAGMA user_version=2")
+            db.execute("PRAGMA user_version=6")
     return db
 
 
@@ -60,12 +62,81 @@ def ingest(db, home, name, stream):
     return key
 
 
-def build(db, key, detector, hz, misses):
+def pedestrian_gap_records(path, probe, records, duration, cuts):
+    """Look between regular 2 Hz samples for short, otherwise unindexed pedestrian events."""
+    people = sorted((r["start"], r["end"]) for r in records if r["label"] == "person")
+    position = 0
+
+    def missing(t):
+        nonlocal position
+        while position < len(people) and people[position][1] <= t:
+            position += 1
+        return position == len(people) or t < people[position][0]
+
+    builder = SegmentBuilder(2, 0, midpoint_people=True)
+    first = last = None
+
+    def consume(sample):
+        nonlocal first, last
+        t, hits, thumb = sample
+        if first is None:
+            first = t
+        last = t
+        builder.add((t, [h for h in hits if h[0] == "person"], thumb))
+
+    scan_video(path, probe, 2, consume, confidence=.35, phase=.25, include_time=missing)
+    result = []
+    for r in builder.finish(duration):
+        start, end = r["start"], r["end"]
+        if r["score"] < .90 or end-start > 2 or start <= first or end > last:
+            continue
+        if any(start <= t <= end for t in cuts):
+            continue
+        if any(start < b and a < end for a, b in people):
+            continue
+        result.append(r)
+    return result
+
+
+def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people=None, person_probe=None, selective=False):
     row = db.execute("SELECT * FROM videos WHERE id=?", (key,)).fetchone()
+    if midpoint_people is None:
+        midpoint_people = hz == 2 and misses == 1 and not street_layout
     try:
-        builder = ShotSegments(hz, misses)
-        duration = scan_video(row["path"], detector, hz, builder.add, on_cut=builder.cut)
+        builder = ShotSegments(hz, misses, estimate_person_start=street_layout, midpoint_people=midpoint_people)
+        pair_builder = SegmentBuilder(hz, 0, labels=(PAIR,))
+        joint_records = []
+        cuts = []
+        def cut(t):
+            nonlocal pair_builder
+            joint_records.extend(pair_builder.finish(t))
+            pair_builder = SegmentBuilder(hz, 0, labels=(PAIR,))
+            cuts.append(t)
+            builder.cut(t)
+
+        hints = []
+        def regular(sample):
+            builder.add(sample)
+            t, hits, thumb = sample
+            best = {}
+            for label, score, _ in hits:
+                best[label] = max(best.get(label, 0), score)
+            joint = []
+            if "person" in best and "car" in best:
+                joint.append((PAIR, min(best["person"], best["car"]), None))
+            pair_builder.add((t, joint, thumb))
+            if selective:
+                hints.append((t, detector.person_hints))
+
+        duration = scan_video(row["path"], detector, hz, regular, on_cut=cut,
+                              street_layout=street_layout)
         records = builder.finish(duration)
+        if person_probe is not None and hz == 2 and misses == 1:
+            if selective:
+                records.extend(selective_records(row["path"], person_probe, records, duration, cuts, hints))
+            else:
+                records.extend(pedestrian_gap_records(row["path"], person_probe, records, duration, cuts))
+        records.extend(joint_records + pair_builder.finish(duration))
         with db:
             db.execute("DELETE FROM clips WHERE video_id=?", (key,))
             db.executemany("INSERT INTO clips VALUES(?,?,?,?,?,?,?)",
