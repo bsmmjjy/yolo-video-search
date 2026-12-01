@@ -69,12 +69,12 @@ export function ParallaxHero({
           <RevealText
             as="h1"
             className="cinema-hero-title"
-            lines={["快速找到", "你要的那几秒画面"]}
+            lines={["镜头索引"]}
             delay={0.05}
           />
 
           <p className="cinema-hero-lead">
-            导入本地视频素材，按画面中的目标自动切分为清晰区间，直接对照时间轴预览并导出所需片段。
+            按画面中的物体查找镜头，在时间轴上回看并导出片段。
           </p>
 
           <div className="cinema-hero-actions">
