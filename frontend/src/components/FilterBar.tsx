@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { fetchSearchTerms } from "../api/client";
 import { RotateCcw } from "lucide-react";
 import type {
   ClipsQueryParams,
@@ -35,6 +37,14 @@ export function FilterBar({
   onChange,
   onReset,
 }: FilterBarProps) {
+  const [terms, setTerms] = useState<string[]>([]);
+  useEffect(() => {
+    const request = new AbortController();
+    // Free-text search also works when suggestions are unavailable.
+    fetchSearchTerms(request.signal).then(setTerms).catch(() => {});
+    return () => request.abort();
+  }, []);
+
   const categories = [
     {
       id: "all",
@@ -87,9 +97,14 @@ export function FilterBar({
             const v = e.target.value;
             onChange({ q: v.trim() === "" ? "全部" : v });
           }}
-          placeholder="搜索目标，如 行人、汽车…"
+          list="indexed-object-terms"
+          placeholder="搜索目标，如椅子、汽车…"
           aria-label="物体类别关键词"
         />
+
+        <datalist id="indexed-object-terms">
+          {terms.map((term) => <option key={term} value={term} />)}
+        </datalist>
 
         <select
           className="nle-select"
