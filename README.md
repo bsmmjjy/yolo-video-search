@@ -16,6 +16,8 @@ npm.cmd --prefix frontend run build
 
 打开 [本地工作台](http://127.0.0.1:8000)，在“素材库与索引”选择 MP4 后点击“加入素材库”，或点击“载入 KITTI 示例”。点击“建立 / 更新索引”可查看实时进度。进入“检索工作台”，在关键词框输入“狗”“自行车”或“行人和汽车同时出现”。点击结果即可播放带目标框的片段，也可以切换到带框的原片上下文或导出干净 MP4。[类别、播放接口、真实视频测试与训练结果](docs/多物体检索与播放标注.md)
 
+课程演示可上传 [Blender 原创合辑](demo/blender/studio-reel.mp4)，建索引后依次检索“瓶子”“椅子”“自行车”。三类物体各占三秒。[可编辑场景、检索结果和真实照片微调对照](demo/blender/README.md)
+
 前端开发时可另开终端运行 `npm.cmd --prefix frontend run dev`，Vite 会将 API 请求转给 8000 端口。原 Streamlit 界面仍可用 `.\.venv\Scripts\python -m streamlit run app.py` 启动。两种界面默认共用仓库下的 `.local/` 素材库。
 
 ## 实现

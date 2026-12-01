@@ -34,7 +34,7 @@ def samples(root, split, step):
             yield name, frame, np.asarray(boxes, dtype=float).reshape(-1, 4)
 
 
-def train(root, output, baseline_sampling=False):
+def fit_projection(examples, class_id, output, baseline_sampling=False):
     model = onnx.load(MODEL)
     tensors = {t.name: t for t in model.graph.initializer}
     outputs = [model.graph.output[0].name]
@@ -45,7 +45,7 @@ def train(root, output, baseline_sampling=False):
     net = cv2.dnn.readNetFromONNX(np.frombuffer(model.SerializeToString(), np.uint8))
     batches = [[], [], []]
     rng = np.random.default_rng(17)
-    for _, frame, boxes in samples(root, TRAIN, 3):
+    for _, frame, boxes in examples:
         h, w = frame.shape[:2]
         scale = 640 / max(h, w)
         nw, nh = round(w*scale), round(h*scale)
@@ -61,9 +61,9 @@ def train(root, output, baseline_sampling=False):
             offset += len(vectors)
             overlaps = overlap_with_people(rows, boxes*scale+[x,y,x,y])
             neg = np.flatnonzero(overlaps < .2)
-            hard = neg[np.argsort(rows[neg,4+BIRD])[-32:]]
+            hard = neg[np.argsort(rows[neg,4+class_id])[-32:]]
             if not baseline_sampling:
-                # Include ordinary background anchors alongside difficult bird lookalikes.
+                # Include ordinary background anchors alongside high-scoring false candidates.
                 hard = np.union1d(hard, rng.choice(neg, min(256, len(neg)), replace=False))
             idx = np.r_[np.flatnonzero(overlaps >= .5), hard]
             batch.append((vectors[idx], overlaps[idx] >= .5))
@@ -76,16 +76,20 @@ def train(root, output, baseline_sampling=False):
         key = f"model.22.cv3.{i}.2"
         wt, bt = [tensors[key+s] for s in (".weight",".bias")]
         w,b = numpy_helper.to_array(wt).copy(), numpy_helper.to_array(bt).copy()
-        delta = fit(x,y,np.r_[w[BIRD,:,0,0],b[BIRD]])
+        delta = fit(x,y,np.r_[w[class_id,:,0,0],b[class_id]])
         if not baseline_sampling:
-            # The two positive source videos justify only a small adjustment to COCO weights.
+            # Limit how far the small fitting set can move pretrained weights.
             delta *= .1
-        w[BIRD,:,0,0] += delta[:-1]
-        b[BIRD] += delta[-1]
+        w[class_id,:,0,0] += delta[:-1]
+        b[class_id] += delta[-1]
         wt.CopyFrom(numpy_helper.from_array(w,wt.name))
         bt.CopyFrom(numpy_helper.from_array(b,bt.name))
         print("scale",i,"positives",y.sum(),"negatives",len(y)-y.sum(),flush=True)
     onnx.save(model,output)
+
+
+def train(root, output, baseline_sampling=False):
+    fit_projection(samples(root, TRAIN, 3), BIRD, output, baseline_sampling)
 
 
 def evaluate(root, model):
