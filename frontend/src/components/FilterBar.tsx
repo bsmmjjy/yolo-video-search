@@ -74,7 +74,7 @@ export function FilterBar({
             className="studio-input with-icon"
             value={query.q}
             onChange={(e) => onChange({ q: e.target.value })}
-            placeholder="输入类别关键词：全部 / 行人 / 汽车 / person / car"
+            placeholder="搜索目标类别，如 行人、汽车、自行车…"
             aria-label="物体类别关键词"
           />
         </div>

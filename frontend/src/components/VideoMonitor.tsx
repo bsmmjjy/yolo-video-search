@@ -146,7 +146,7 @@ export function VideoMonitor({
                 fontFamily: "var(--font-mono)",
               }}
             >
-              素材 #{activeClip.id.slice(0, 8)} · 第 {activeIndex + 1} / {totalCount} 段 · 快捷键 ←/→ 切换 · Space 播放
+              #{activeClip.id.slice(0, 8)} · {activeIndex + 1} / {totalCount}
             </div>
           </div>
 
@@ -186,17 +186,11 @@ export function VideoMonitor({
           </div>
         </div>
 
-        {/* 主播放器 + 实时时间码 HUD + YOLO TRACKING 徽章 + 切段激光扫屏线 */}
+        {/* 主播放器 + 时间码 HUD + 切段激光扫屏线 */}
         <div className="monitor-video-wrap">
           <div className="monitor-hud">
             <span className="monitor-hud-dot" />
-            <span>
-              {mode === "excerpt" ? "CLIP" : "RAW"} · TC {formatTimecode(globalTime)}
-            </span>
-          </div>
-          <div className="monitor-tracking-badge">
-            <span className="monitor-tracking-dot" />
-            <span>YOLO TRACKING · {activeClip.label.toUpperCase()}</span>
+            <span>{formatTimecode(globalTime)}</span>
           </div>
           {showScanline && <div key={scanAnimKey} className="video-scanline" />}
           <video
@@ -311,7 +305,7 @@ export function VideoMonitor({
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <strong>🖼️ 代表帧 YOLO 检测框预览</strong>
+                  <strong>代表帧预览</strong>
                   <span
                     className={`badge ${
                       activeClip.label === "person" ? "badge-person" : "badge-car"

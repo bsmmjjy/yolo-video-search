@@ -133,8 +133,8 @@ export function SearchWorkbench({
           }}
         >
           {summary.total_videos === 0
-            ? "当前素材库为空。你可以前往「素材库与索引」上传本地 MP4，或立即载入内置 6 段 KITTI 示例体验毫秒级检索与双轨时间轴。"
-            : `当前已有 ${summary.total_videos} 条素材待分析，请先前往「素材库与索引」启动 YOLOv8n 索引引擎。`}
+            ? "当前素材库为空。前往素材资产导入视频或载入示例后，即可在此检索与预览片段。"
+            : `当前有 ${summary.total_videos} 条素材等待分析，前往素材资产完成分析后即可在此检索。`}
         </p>
         <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
           {summary.total_videos === 0 && (

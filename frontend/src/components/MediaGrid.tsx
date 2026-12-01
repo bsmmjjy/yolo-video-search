@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Film, Search } from "lucide-react";
+import { Clapperboard, Film, Search } from "lucide-react";
 import type { VideoItem } from "../api/types";
 import { formatDuration } from "../utils/format";
 
@@ -7,6 +7,7 @@ interface MediaGridProps {
   videos: VideoItem[];
   runningVideoId?: string;
   onJumpSearchVideo: (videoId: string) => void;
+  onOpenDetail: (videoId: string) => void;
 }
 
 function statusBadgeClass(status: string): string {
@@ -26,6 +27,7 @@ export function MediaGrid({
   videos,
   runningVideoId,
   onJumpSearchVideo,
+  onOpenDetail,
 }: MediaGridProps) {
   return (
     <section>
@@ -172,15 +174,33 @@ export function MediaGrid({
               )}
 
               {v.total_clips > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ width: "100%", marginTop: "auto" }}
-                  onClick={() => onJumpSearchVideo(v.id)}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "0.45rem",
+                    marginTop: "auto",
+                  }}
                 >
-                  <Search size={14} />
-                  检索该视频片段
-                </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: "0.45rem 0.6rem", fontSize: "0.8rem" }}
+                    onClick={() => onOpenDetail(v.id)}
+                  >
+                    <Clapperboard size={14} />
+                    深度剖析
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: "0.45rem 0.6rem", fontSize: "0.8rem" }}
+                    onClick={() => onJumpSearchVideo(v.id)}
+                  >
+                    <Search size={14} />
+                    检索片段
+                  </button>
+                </div>
               )}
             </motion.article>
           ))}

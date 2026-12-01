@@ -59,10 +59,10 @@ export function IndexEnginePanel({
       <div style={{ marginBottom: "0.75rem" }}>
         <h3 style={{ margin: 0, fontSize: "1.02rem", display: "flex", alignItems: "center", gap: "0.45rem" }}>
           <Cpu size={17} color="#38BDF8" />
-          YOLOv8n 索引引擎
+          视频分析
         </h3>
         <p style={{ margin: "0.28rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-          常规抽帧结合切镜自动补采（0.2s 复核），短镜头不漏检；SSE 实时推送分析进度。
+          按所选采样精度分析视频中的目标并生成片段索引。
         </p>
       </div>
 
@@ -135,7 +135,7 @@ export function IndexEnginePanel({
         {streamState.running ? (
           <>
             <Radar size={16} className="anim-radar" />
-            正在流式索引 ({streamState.done}/{streamState.total})…
+            正在分析 ({streamState.done}/{streamState.total})…
           </>
         ) : (
           <>
@@ -145,7 +145,6 @@ export function IndexEnginePanel({
         )}
       </LightBeamButton>
 
-      {/* SSE 实时扫描进度面板 */}
       <AnimatePresence>
         {(streamState.running || streamState.items.length > 0) && (
           <motion.div
@@ -165,8 +164,8 @@ export function IndexEnginePanel({
             >
               <span>
                 {streamState.running
-                  ? `正在分析：${streamState.currentName || "准备模型…"}`
-                  : "本轮索引队列已完成"}
+                  ? `正在分析：${streamState.currentName || "准备中…"}`
+                  : "分析完成"}
               </span>
               <span className="mono-tc" style={{ fontSize: "0.72rem" }}>
                 {pct}%

@@ -1,4 +1,3 @@
-import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import {
   fetchClips,
@@ -8,20 +7,19 @@ import {
   streamIndex,
   uploadVideos,
 } from "./api/client";
-import type {
-  ClipItem,
-  ClipsQueryParams,
-  LibrarySummary,
-  VideoItem,
-  WorkspaceTab,
-} from "./api/types";
+import type { ClipItem, ClipsQueryParams, LibrarySummary, VideoItem } from "./api/types";
 import { AmbientBackground } from "./components/AmbientBackground";
 import type { StreamProgressState } from "./components/IndexEnginePanel";
+import { IntroCurtain } from "./components/IntroCurtain";
+import { PageTransitionMask } from "./components/PageTransitionMask";
 import { StudioHeader } from "./components/StudioHeader";
 import { ToastCenter } from "./components/ToastCenter";
 import { useToast } from "./hooks/useToast";
+import { RouterProvider, useRouter } from "./router/RouterContext";
+import { HomeShowcaseView } from "./views/HomeShowcaseView";
 import { MediaLibraryView } from "./views/MediaLibraryView";
 import { SearchWorkbench } from "./views/SearchWorkbench";
+import { VideoDetailView } from "./views/VideoDetailView";
 
 const EMPTY_SUMMARY: LibrarySummary = {
   total_videos: 0,
@@ -43,12 +41,11 @@ const DEFAULT_QUERY: ClipsQueryParams = {
   sort: "time",
 };
 
-export function App() {
+function AppShell() {
+  const { path, routeName, videoId, navigate } = useRouter();
   const [summary, setSummary] = useState<LibrarySummary>(EMPTY_SUMMARY);
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [featuredClips, setFeaturedClips] = useState<ClipItem[]>([]);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("library");
-  const [initializedTab, setInitializedTab] = useState(false);
 
   const [query, setQuery] = useState<ClipsQueryParams>(DEFAULT_QUERY);
   const [jumpClipKey, setJumpClipKey] = useState<string>("");
@@ -79,26 +76,19 @@ export function App() {
     ]);
     setSummary(sumRes);
     setVideos(vidRes);
-    setFeaturedClips(topClipsRes.items.slice(0, 5));
+    setFeaturedClips(topClipsRes.items.slice(0, 12));
     return { sumRes, vidRes };
   }, []);
 
   useEffect(() => {
-    void refreshData()
-      .then(({ sumRes }) => {
-        if (!initializedTab) {
-          setActiveTab(sumRes.indexed_videos > 0 ? "search" : "library");
-          setInitializedTab(true);
-        }
-      })
-      .catch((err: unknown) => {
-        pushToast({
-          kind: "error",
-          title: "无法连接本地服务",
-          detail: err instanceof Error ? err.message : String(err),
-        });
+    void refreshData().catch((err: unknown) => {
+      pushToast({
+        kind: "error",
+        title: "无法连接本地服务",
+        detail: err instanceof Error ? err.message : String(err),
       });
-  }, [refreshData, initializedTab, pushToast]);
+    });
+  }, [refreshData, pushToast]);
 
   const handleUpload = async (files: File[]) => {
     setUploadBusy(true);
@@ -107,8 +97,8 @@ export function App() {
       await refreshData();
       pushToast({
         kind: "success",
-        title: `成功导入 ${res.imported} 条本地视频`,
-        detail: "相同视频内容已自动去重，可在右侧启动索引分析。",
+        title: `已导入 ${res.imported} 条视频`,
+        detail: "点击「建立 / 更新索引」开始分析。",
       });
     } catch (err: unknown) {
       pushToast({
@@ -126,11 +116,11 @@ export function App() {
     try {
       const res = await loadDemoVideos();
       await refreshData();
-      if (redirectLibrary) setActiveTab("library");
+      if (redirectLibrary) navigate("/library");
       pushToast({
         kind: "success",
-        title: `已载入 ${res.imported} 段 KITTI 示例素材`,
-        detail: "点击右侧「建立 / 更新索引」即可开始 YOLOv8n 智能分析。",
+        title: `已载入 ${res.imported} 段示例素材`,
+        detail: "点击「建立 / 更新索引」即可开始分析。",
       });
     } catch (err: unknown) {
       pushToast({
@@ -148,7 +138,7 @@ export function App() {
       running: true,
       total: 0,
       done: 0,
-      currentName: "正在初始化模型…",
+      currentName: "准备中…",
       items: [],
     });
 
@@ -202,7 +192,7 @@ export function App() {
             title: `已完成 ${ev.ok_count} 条素材索引（耗时 ${ev.elapsed.toFixed(1)}s）`,
             detail: `共检出 ${ev.summary.total_clips} 个命中片段，可立即前往检索工作台。`,
             actionLabel: "立即前往检索",
-            onAction: () => setActiveTab("search"),
+            onAction: () => navigate("/workbench"),
           });
         }
       }
@@ -220,80 +210,104 @@ export function App() {
     ? streamState.items.find((it) => it.status === "running")?.id
     : undefined;
 
+  const openClipInWorkbench = (clip: ClipItem) => {
+    setQuery(DEFAULT_QUERY);
+    setJumpClipKey(clip.key);
+    navigate("/workbench");
+  };
+
   return (
     <>
+      <IntroCurtain />
       <AmbientBackground scanning={streamState.running} />
       <ToastCenter toasts={toasts} onDismiss={dismissToast} />
 
       <div className="app-shell">
-        <div className="app-container">
-          <StudioHeader
-            summary={summary}
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-          />
+        <StudioHeader
+          summary={summary}
+          videos={videos}
+          onQuickSearch={(next) => {
+            setJumpClipKey("");
+            setQuery({ ...DEFAULT_QUERY, ...next });
+          }}
+        />
 
-          <AnimatePresence mode="wait">
-            {activeTab === "search" ? (
-              <motion.div
-                key="view-search"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2 }}
-              >
-                <SearchWorkbench
-                  summary={summary}
-                  videos={videos}
-                  query={query}
-                  initialClipKey={jumpClipKey}
-                  onConsumeInitialClipKey={() => setJumpClipKey("")}
-                  onChangeQuery={(next) =>
-                    setQuery((prev) => ({ ...prev, ...next }))
-                  }
-                  onResetQuery={() => setQuery(DEFAULT_QUERY)}
-                  onGoLibrary={() => setActiveTab("library")}
-                  onQuickLoadDemo={() => handleLoadDemo(true)}
-                />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="view-library"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2 }}
-              >
-                <MediaLibraryView
-                  summary={summary}
-                  videos={videos}
-                  featuredClips={featuredClips}
-                  runningVideoId={runningVideoId}
-                  uploadBusy={uploadBusy}
-                  hz={hz}
-                  misses={misses}
-                  streamState={streamState}
-                  onUpload={handleUpload}
-                  onLoadDemo={() => handleLoadDemo(false)}
-                  onChangeHz={setHz}
-                  onChangeMisses={setMisses}
-                  onStartIndex={handleStartIndex}
-                  onJumpSearchVideo={(videoId) => {
-                    setJumpClipKey("");
-                    setQuery({ ...DEFAULT_QUERY, videoId });
-                    setActiveTab("search");
-                  }}
-                  onSelectFeaturedClip={(clip) => {
-                    setQuery(DEFAULT_QUERY);
-                    setJumpClipKey(clip.key);
-                    setActiveTab("search");
-                  }}
-                />
-              </motion.div>
+        <main className="app-container" style={{ paddingTop: "0.35rem" }}>
+          <PageTransitionMask routeKey={path}>
+            {routeName === "home" && (
+              <HomeShowcaseView
+                summary={summary}
+                featuredClips={featuredClips}
+                onEnterWorkbench={() => navigate("/workbench")}
+                onEnterLibrary={() => navigate("/library")}
+                onSelectClip={openClipInWorkbench}
+              />
             )}
-          </AnimatePresence>
-        </div>
+
+            {routeName === "workbench" && (
+              <SearchWorkbench
+                summary={summary}
+                videos={videos}
+                query={query}
+                initialClipKey={jumpClipKey}
+                onConsumeInitialClipKey={() => setJumpClipKey("")}
+                onChangeQuery={(next) =>
+                  setQuery((prev) => ({ ...prev, ...next }))
+                }
+                onResetQuery={() => setQuery(DEFAULT_QUERY)}
+                onGoLibrary={() => navigate("/library")}
+                onQuickLoadDemo={() => handleLoadDemo(true)}
+              />
+            )}
+
+            {routeName === "library" && (
+              <MediaLibraryView
+                summary={summary}
+                videos={videos}
+                featuredClips={featuredClips}
+                runningVideoId={runningVideoId}
+                uploadBusy={uploadBusy}
+                hz={hz}
+                misses={misses}
+                streamState={streamState}
+                onUpload={handleUpload}
+                onLoadDemo={() => handleLoadDemo(false)}
+                onChangeHz={setHz}
+                onChangeMisses={setMisses}
+                onStartIndex={handleStartIndex}
+                onJumpSearchVideo={(vid) => {
+                  setJumpClipKey("");
+                  setQuery({ ...DEFAULT_QUERY, videoId: vid });
+                  navigate("/workbench");
+                }}
+                onOpenDetail={(vid) => navigate(`/video/${encodeURIComponent(vid)}`)}
+                onSelectFeaturedClip={openClipInWorkbench}
+              />
+            )}
+
+            {routeName === "video" && videoId && (
+              <VideoDetailView
+                videoId={videoId}
+                videos={videos}
+                onBackLibrary={() => navigate("/library")}
+                onOpenInWorkbench={(vid, cKey) => {
+                  setQuery({ ...DEFAULT_QUERY, videoId: vid });
+                  setJumpClipKey(cKey ?? "");
+                  navigate("/workbench");
+                }}
+              />
+            )}
+          </PageTransitionMask>
+        </main>
       </div>
     </>
+  );
+}
+
+export function App() {
+  return (
+    <RouterProvider>
+      <AppShell />
+    </RouterProvider>
   );
 }

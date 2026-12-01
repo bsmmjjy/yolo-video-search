@@ -5,6 +5,7 @@ import {
 } from "../components/IndexEnginePanel";
 import { KpiRibbon } from "../components/KpiRibbon";
 import { MediaGrid } from "../components/MediaGrid";
+import { ScrollReveal } from "../components/ScrollReveal";
 import { StackedFrameDeck } from "../components/StackedFrameDeck";
 import { UploadDropzone } from "../components/UploadDropzone";
 
@@ -23,6 +24,7 @@ interface MediaLibraryViewProps {
   onChangeMisses: (misses: number) => void;
   onStartIndex: () => void;
   onJumpSearchVideo: (videoId: string) => void;
+  onOpenDetail: (videoId: string) => void;
   onSelectFeaturedClip: (clip: ClipItem) => void;
 }
 
@@ -41,40 +43,50 @@ export function MediaLibraryView({
   onChangeMisses,
   onStartIndex,
   onJumpSearchVideo,
+  onOpenDetail,
   onSelectFeaturedClip,
 }: MediaLibraryViewProps) {
   return (
     <div>
-      <KpiRibbon summary={summary} />
+      <ScrollReveal>
+        <KpiRibbon summary={summary} />
+      </ScrollReveal>
 
-      <div className="library-top-grid">
-        <UploadDropzone
-          busy={uploadBusy || streamState.running}
-          onUpload={onUpload}
-          onLoadDemo={onLoadDemo}
+      <ScrollReveal delay={0.04}>
+        <div className="library-top-grid">
+          <UploadDropzone
+            busy={uploadBusy || streamState.running}
+            onUpload={onUpload}
+            onLoadDemo={onLoadDemo}
+          />
+
+          <IndexEnginePanel
+            videos={videos}
+            hz={hz}
+            misses={misses}
+            streamState={streamState}
+            onChangeHz={onChangeHz}
+            onChangeMisses={onChangeMisses}
+            onStartIndex={onStartIndex}
+          />
+        </div>
+      </ScrollReveal>
+
+      <ScrollReveal mask>
+        <StackedFrameDeck
+          clips={featuredClips}
+          onSelectClip={onSelectFeaturedClip}
         />
+      </ScrollReveal>
 
-        <IndexEnginePanel
+      <ScrollReveal>
+        <MediaGrid
           videos={videos}
-          hz={hz}
-          misses={misses}
-          streamState={streamState}
-          onChangeHz={onChangeHz}
-          onChangeMisses={onChangeMisses}
-          onStartIndex={onStartIndex}
+          runningVideoId={runningVideoId}
+          onJumpSearchVideo={onJumpSearchVideo}
+          onOpenDetail={onOpenDetail}
         />
-      </div>
-
-      <StackedFrameDeck
-        clips={featuredClips}
-        onSelectClip={onSelectFeaturedClip}
-      />
-
-      <MediaGrid
-        videos={videos}
-        runningVideoId={runningVideoId}
-        onJumpSearchVideo={onJumpSearchVideo}
-      />
+      </ScrollReveal>
     </div>
   );
 }

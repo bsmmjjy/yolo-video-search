@@ -11,11 +11,25 @@ interface InteractiveTimelineProps {
   onSelectClip: (clip: ClipItem) => void;
 }
 
+const TRACK_COLORS: Record<string, { bar: string; text: string; defaultTitle: string }> = {
+  person: { bar: "#10B981", text: "#6EE7B7", defaultTitle: "行人" },
+  car: { bar: "#38BDF8", text: "#7DD3FC", defaultTitle: "汽车" },
+  "person+car": { bar: "#A78BFA", text: "#C4B5FD", defaultTitle: "同框" },
+};
+
+const EXTRA_PALETTE = [
+  { bar: "#F59E0B", text: "#FCD34D" },
+  { bar: "#F472B6", text: "#F9A8D4" },
+  { bar: "#2DD4BF", text: "#5EEAD4" },
+  { bar: "#FB7185", text: "#FDA4AF" },
+];
+
 /**
- * 真正可交互的双轨物体命中时间轴：
+ * 真正可交互的多轨物体命中时间轴（兼容行人/汽车/同框及 12 类 COCO 物体）：
  * 1. Playhead 跟随视频播放进度实时移动；
  * 2. 悬停色块弹出带代表帧缩略图与置信度的预览浮窗；
- * 3. 点击任意色块瞬间切换播放对应片段。
+ * 3. 点击任意色块瞬间切换播放对应片段；
+ * 4. 底部附带数据驱动的信号脉冲波形轨。
  */
 export function InteractiveTimeline({
   duration,
@@ -43,9 +57,39 @@ export function InteractiveTimeline({
     }));
   }, [safeDuration]);
 
+  const tracks = useMemo(() => {
+    const baseKeys = ["person", "car"];
+    const extraKeys: string[] = [];
+    for (const c of clips) {
+      if (!baseKeys.includes(c.label) && !extraKeys.includes(c.label)) {
+        extraKeys.push(c.label);
+      }
+    }
+    const allKeys = [...baseKeys, ...extraKeys];
+    return allKeys.map((key, idx) => {
+      const preset = TRACK_COLORS[key];
+      if (preset) {
+        const matched = clips.find((c) => c.label === key);
+        return {
+          key,
+          title: key === "person+car" ? "同框" : matched?.label_zh ?? preset.defaultTitle,
+          color: preset.bar,
+          textColor: preset.text,
+        };
+      }
+      const matched = clips.find((c) => c.label === key);
+      const pal = EXTRA_PALETTE[idx % EXTRA_PALETTE.length];
+      return {
+        key,
+        title: matched?.label_zh ?? key,
+        color: pal.bar,
+        textColor: pal.text,
+      };
+    });
+  }, [clips]);
+
   const playheadPct = clamp((currentTimeSec / safeDuration) * 100, 0, 100);
 
-  // 依据时间轴 48 个采样槽内的命中数量与最高置信度，计算底部信号波形柱高度
   const waveBars = useMemo(() => {
     const count = 48;
     const slotDuration = safeDuration / count;
@@ -73,20 +117,10 @@ export function InteractiveTimeline({
     });
   }, [clips, safeDuration]);
 
-  const tracks: Array<{
-    key: "person" | "car";
-    title: string;
-    color: string;
-    textColor: string;
-  }> = [
-    { key: "person", title: "行人", color: "#10B981", textColor: "#6EE7B7" },
-    { key: "car", title: "汽车", color: "#38BDF8", textColor: "#7DD3FC" },
-  ];
-
   return (
     <div className="timeline-card">
       <div className="timeline-head">
-        <span>🎞️ 交互式双轨物体命中时间轴（点击色块切换片段 · 悬停预览代表帧）</span>
+        <span>时间轴</span>
         <span className="mono-tc">总时长 {formatTimecode(safeDuration)}</span>
       </div>
 
@@ -157,87 +191,95 @@ export function InteractiveTimeline({
         )}
       </AnimatePresence>
 
-      {/* 双轨区域 */}
+      {/* 多轨区域 + 横跨所有物体轨的精准 Playhead 层 */}
       <div className="timeline-tracks-wrap">
-        {tracks.map((track) => {
-          const trackClips = clips.filter((c) => c.label === track.key);
-          return (
-            <div key={track.key} className="timeline-track-row">
-              <span
-                className="timeline-track-label"
-                style={{ color: track.textColor }}
-              >
-                {track.title}
-              </span>
+        <div className="timeline-tracks-inner" style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}>
+          {tracks.map((track) => {
+            const trackClips = clips.filter((c) => c.label === track.key);
+            return (
+              <div key={track.key} className="timeline-track-row">
+                <span
+                  className="timeline-track-label"
+                  style={{ color: track.textColor }}
+                >
+                  {track.title}
+                </span>
 
-              <div className="timeline-track-lane">
-                {trackClips.map((clip) => {
-                  const leftPct = clamp((clip.start / safeDuration) * 100, 0, 99.2);
-                  const rawWidthPct = ((clip.end - clip.start) / safeDuration) * 100;
-                  const widthPct = clamp(Math.max(1.4, rawWidthPct), 1.4, 100 - leftPct);
-                  const isActive =
-                    clip.label === activeClip.label &&
-                    Math.abs(clip.start - activeClip.start) < 1e-4;
-                  const peakRelPct = clamp(
-                    ((clip.peak - clip.start) / Math.max(0.01, clip.end - clip.start)) * 100,
-                    6,
-                    94,
-                  );
+                <div className="timeline-track-lane">
+                  {trackClips.map((clip) => {
+                    const leftPct = clamp((clip.start / safeDuration) * 100, 0, 99.2);
+                    const rawWidthPct = ((clip.end - clip.start) / safeDuration) * 100;
+                    const widthPct = clamp(Math.max(1.4, rawWidthPct), 1.4, 100 - leftPct);
+                    const isActive =
+                      clip.label === activeClip.label &&
+                      Math.abs(clip.start - activeClip.start) < 1e-4;
+                    const peakRelPct = clamp(
+                      ((clip.peak - clip.start) / Math.max(0.01, clip.end - clip.start)) * 100,
+                      6,
+                      94,
+                    );
 
-                  return (
-                    <div
-                      key={clip.key}
-                      role="button"
-                      tabIndex={0}
-                      className={`timeline-seg ${isActive ? "active" : ""}`}
-                      style={{
-                        left: `${leftPct}%`,
-                        width: `${widthPct}%`,
-                        background: track.color,
-                        opacity: isActive ? 1 : 0.78,
-                      }}
-                      aria-label={`播放 ${clip.label_zh} ${formatTimecode(clip.start)} 到 ${formatTimecode(clip.end)}`}
-                      onMouseEnter={() =>
-                        setHovered({
-                          clip,
-                          centerPct: leftPct + widthPct / 2,
-                        })
-                      }
-                      onMouseLeave={() => setHovered(null)}
-                      onClick={() => onSelectClip(clip)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          onSelectClip(clip);
+                    return (
+                      <div
+                        key={clip.key}
+                        role="button"
+                        tabIndex={0}
+                        className={`timeline-seg ${isActive ? "active" : ""}`}
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          background: track.color,
+                          opacity: isActive ? 1 : 0.78,
+                        }}
+                        aria-label={`播放 ${clip.label_zh} ${formatTimecode(clip.start)} 到 ${formatTimecode(clip.end)}`}
+                        onMouseEnter={() =>
+                          setHovered({
+                            clip,
+                            centerPct: leftPct + widthPct / 2,
+                          })
                         }
-                      }}
-                    >
-                      <span
-                        className="timeline-peak-dot"
-                        style={{ left: `${peakRelPct}%` }}
-                      />
-                    </div>
-                  );
-                })}
-
-                {/* 仅在第一条轨道内定位一根贯穿双轨的 Playhead，避免双倍重影 */}
-                {track.key === "person" && (
-                  <div
-                    className="timeline-playhead"
-                    style={{
-                      left: `${playheadPct}%`,
-                      height: "calc(200% + 14px)",
-                    }}
-                  >
-                    <span className="timeline-playhead-trail" />
-                  </div>
-                )}
+                        onMouseLeave={() => setHovered(null)}
+                        onClick={() => onSelectClip(clip)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onSelectClip(clip);
+                          }
+                        }}
+                      >
+                        <span
+                          className="timeline-peak-dot"
+                          style={{ left: `${peakRelPct}%` }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
 
-        {/* 信号活动波形轨（源自 AI Video Editor Hero Luma） */}
+          {/* 贯穿全部物体轨道的 Playhead 覆盖层 */}
+          <div
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: 58,
+              right: 0,
+              pointerEvents: "none",
+            }}
+          >
+            <div
+              className="timeline-playhead"
+              style={{ left: `${playheadPct}%` }}
+            >
+              <span className="timeline-playhead-trail" />
+            </div>
+          </div>
+        </div>
+
+        {/* 信号活动波形轨 */}
         <div className="timeline-track-row">
           <span
             className="timeline-track-label"
@@ -261,32 +303,21 @@ export function InteractiveTimeline({
       </div>
 
       <div className="timeline-legend">
-        <span>
-          <i
-            style={{
-              display: "inline-block",
-              width: 9,
-              height: 9,
-              borderRadius: 99,
-              background: "#10B981",
-              marginRight: 5,
-            }}
-          />
-          行人区间
-        </span>
-        <span>
-          <i
-            style={{
-              display: "inline-block",
-              width: 9,
-              height: 9,
-              borderRadius: 99,
-              background: "#38BDF8",
-              marginRight: 5,
-            }}
-          />
-          汽车区间
-        </span>
+        {tracks.map((tr) => (
+          <span key={tr.key}>
+            <i
+              style={{
+                display: "inline-block",
+                width: 9,
+                height: 9,
+                borderRadius: 99,
+                background: tr.color,
+                marginRight: 5,
+              }}
+            />
+            {tr.title}
+          </span>
+        ))}
         <span>
           <i
             style={{
@@ -298,7 +329,7 @@ export function InteractiveTimeline({
               marginRight: 5,
             }}
           />
-          代表帧峰值时刻
+          代表帧峰值
         </span>
         <span>
           <i
@@ -311,7 +342,7 @@ export function InteractiveTimeline({
               marginRight: 5,
             }}
           />
-          实时 Playhead ({formatTimecode(currentTimeSec)})
+          Playhead ({formatTimecode(currentTimeSec)})
         </span>
       </div>
     </div>

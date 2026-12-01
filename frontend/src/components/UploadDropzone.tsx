@@ -53,9 +53,9 @@ export function UploadDropzone({
       transition={{ duration: 0.34 }}
     >
       <div style={{ marginBottom: "0.75rem" }}>
-        <h3 style={{ margin: 0, fontSize: "1.02rem" }}>📥 导入视频素材</h3>
+        <h3 style={{ margin: 0, fontSize: "1.02rem" }}>导入素材</h3>
         <p style={{ margin: "0.28rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-          支持拖拽或批量选择本地 MP4（推荐 H.264），或一键载入 6 段内置 KITTI 街景样例。
+          选择或拖入本地 MP4 视频，也可直接载入示例素材。
         </p>
       </div>
 
@@ -98,10 +98,10 @@ export function UploadDropzone({
           style={{ marginBottom: "0.35rem" }}
         />
         <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>
-          点击或拖拽 MP4 视频文件到此处
+          点击或拖拽 MP4 文件到此处
         </div>
         <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.2rem" }}>
-          相同视频内容基于 SHA-256 自动去重，不重复占用空间
+          重复文件将自动跳过
         </div>
       </div>
 

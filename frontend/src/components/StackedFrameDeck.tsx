@@ -39,11 +39,8 @@ export function StackedFrameDeck({
       >
         <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
           <Sparkles size={16} color="#38BDF8" />
-          <strong style={{ fontSize: "0.96rem" }}>精选高置信度代表帧快览</strong>
+          <strong style={{ fontSize: "0.96rem" }}>高光代表帧</strong>
         </div>
-        <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
-          悬停展开扇形卡组 · 点击任意画面直达对应片段播放
-        </span>
       </div>
 
       <div className="stacked-deck-stage">
