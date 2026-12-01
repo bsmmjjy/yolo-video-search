@@ -18,6 +18,23 @@ def sample(t, hit=True):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_target_prefilter_preserves_other_classes_and_weak_person_hints(self):
+        detector = Detector.__new__(Detector)
+        detector.input_size = (64, 64)
+        rows = np.zeros((4, 85), dtype=np.float32)
+        rows[:, :4] = [(8, 8, 4, 4), (20, 20, 4, 4), (30, 30, 4, 4), (40, 40, 4, 4)]
+        rows[0, 4] = .75                          # person
+        rows[1, [4, 5]] = [.75, .90]             # bicycle beats person
+        rows[2, [4, 6]] = [.30, .80]             # car beats person
+        rows[3, [4, 84]] = [.10, .75]            # hint only
+        with patch.object(detector, "net", create=True) as net:
+            net.forward.return_value = rows.T[None]
+            hits = detector.predict(np.zeros((64, 64, 3), dtype=np.uint8))
+            self.assertEqual([(label, box) for label, _, box in hits],
+                             [("person", (6, 6, 10, 10)), ("car", (28, 28, 32, 32))])
+            self.assertEqual(detector.person_hints, [(.75, (38, 38, 42, 42))])
+            self.assertEqual(detector.predict(np.zeros((64, 64, 3), dtype=np.uint8), .95), [])
+
     def test_street_layout_maps_views_and_runs_model_once(self):
         detector = Detector.__new__(Detector)
         detections = [

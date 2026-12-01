@@ -38,10 +38,14 @@ class Detector:
                     self.person_hints.append((float(q[84]), box))
                 if len(self.person_hints) == 12:
                     break
+        # Only anchors above an indexed class threshold can survive the full COCO class vote.
+        target_scores = rows[:, 4:84]
+        eligible = np.logical_or.reduce([target_scores[:, i] >= confidence for i in LABELS])
+        rows = rows[eligible]
         class_ids = rows[:, 4:84].argmax(axis=1)
         output = []
         for class_id, label in LABELS.items():
-            selected = rows[(class_ids == class_id) & (rows[:, 4 + class_id] >= confidence)]
+            selected = rows[class_ids == class_id]
             if not len(selected):
                 continue
             scores = selected[:, 4 + class_id].tolist()
