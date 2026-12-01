@@ -9,7 +9,6 @@ import argparse
 import asyncio
 import json
 import os
-import re
 import time
 from contextlib import closing
 from pathlib import Path
@@ -24,48 +23,13 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Respon
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from detector import Detector, PAIR, ZH
+from detector import Detector
+from vocabulary import GROUPS, PAIRS, TOPICS, ZH, display_label, parse_label_query
 from preview import excerpt
 from marked_video import marked_video
 from storage import ROOT, build, connect, ingest
 
 SHORT_SHOT_SECONDS = 2.0
-
-LABEL_ALIASES: dict[str, str | None] = {
-    "": None,
-    "全部": None,
-    "所有": None,
-    "all": None,
-    "行人": "person",
-    "人": "person",
-    "路人": "person",
-    "person": "person",
-    "people": "person",
-    "pedestrian": "person",
-    "汽车": "car",
-    "车": "car",
-    "轿车": "car",
-    "车辆": "car",
-    **{alias: label for label, zh in ZH.items() for alias in (zh, label)},
-    "单车": "bicycle", "公交": "bus", "巴士": "bus", "小狗": "dog", "小猫": "cat",
-    "书包": "backpack", "水瓶": "bottle", "飞鸟": "bird",
-    "car": "car",
-    "cars": "car",
-    "vehicle": "car",
-}
-
-
-def parse_label_query(raw: str) -> tuple[str | None, bool]:
-    """解析检索关键词，返回 (label_or_none, is_valid)。"""
-    normalized = (raw or "").strip().lower()
-    normalized = normalized.removesuffix("的片段").removesuffix("同时出现").removesuffix("同框").strip()
-    if normalized in LABEL_ALIASES:
-        return LABEL_ALIASES[normalized], True
-    parts = re.split(r"\s*(?:和|与|\+|\band\b)\s*", normalized)
-    if len(parts) == 2 and {LABEL_ALIASES.get(part) for part in parts} == {"person", "car"}:
-        return PAIR, True
-    return None, False
-
 
 def is_short_shot(start: float, end: float, threshold: float = SHORT_SHOT_SECONDS) -> bool:
     """判断片段是否属于短镜头（<= 2.0 秒）。"""
@@ -182,7 +146,14 @@ def query_clips(
     # The client loads thumbnails separately. Keep image blobs out of the list query.
     conditions = ["c.score >= ?"]
     params = [float(min_score) - 1e-9]
-    if label:
+    if label in GROUPS:
+        members = GROUPS[label]
+        conditions.append("c.label IN (" + ",".join("?" for _ in members) + ")")
+        params.extend(members)
+    elif label in TOPICS:
+        conditions.append("EXISTS (SELECT 1 FROM video_topics t WHERE t.video_id=v.id AND t.topic=?)")
+        params.append(label)
+    elif label:
         conditions.append("c.label = ?")
         params.append(label)
     if video_id and video_id != "ALL":
@@ -211,7 +182,7 @@ def query_clips(
                 "id": r["id"],
                 "name": r["name"],
                 "label": r["label"],
-                "label_zh": ("行人和汽车" if r["label"] == PAIR else ZH[r["label"]]),
+                "label_zh": display_label(r["label"]),
                 "start": start,
                 "end": end,
                 "duration": max(0.0, end - start),
@@ -466,7 +437,7 @@ def create_app(home: Path | None = None) -> Starlette:
                     "id": video_id,
                     "name": video["name"],
                     "label": r["label"],
-                    "label_zh": ("行人和汽车" if r["label"] == PAIR else ZH[r["label"]]),
+                    "label_zh": display_label(r["label"]),
                     "start": start,
                     "end": end,
                     "duration": max(0.0, end - start),
@@ -561,7 +532,17 @@ def create_app(home: Path | None = None) -> Starlette:
         )
 
     async def api_labels(request: Request) -> JSONResponse:
-        return JSONResponse({"labels": ZH, "combinations": {PAIR: ["person", "car"]}})
+        with closing(connect(resolved_home)) as db:
+            counts = dict(db.execute("SELECT label, COUNT(*) FROM clips GROUP BY label"))
+            topics = dict(db.execute("SELECT t.topic, COUNT(*) FROM video_topics t JOIN clips c "
+                                     "ON c.video_id=t.video_id GROUP BY t.topic"))
+        facets = {
+            "物体": {ZH[k]: counts.get(k,0) for k in ZH},
+            "物体大类": {k: sum(counts.get(label,0) for label in members) for k,members in GROUPS.items()},
+            "同框组合": {display_label(k)+"同时出现": counts.get(k,0) for k in PAIRS},
+            "素材主题": {k: topics.get(k,0) for k in TOPICS},
+        }
+        return JSONResponse({"labels": ZH, "combinations": PAIRS, "facets": facets})
 
     routes: list[Route | Mount] = [
         Route("/api/labels", api_labels),

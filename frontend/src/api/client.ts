@@ -21,15 +21,11 @@ async function parseJson<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function fetchSearchTerms(signal: AbortSignal): Promise<string[]> {
-  const { labels, combinations } = await parseJson<{
-    labels: Record<string, string>;
-    combinations: Record<string, string[]>;
-  }>(await fetch("/api/labels", { signal }));
-  return [
-    ...Object.values(labels),
-    ...Object.values(combinations).map((keys) => keys.map((key) => labels[key]).join("和") + "同时出现"),
-  ];
+export async function fetchSearchFacets(signal: AbortSignal): Promise<Record<string, Record<string, number>>> {
+  const { facets } = await parseJson<{ facets: Record<string, Record<string, number>> }>(
+    await fetch("/api/labels", { signal }),
+  );
+  return facets;
 }
 
 export async function fetchSummary(): Promise<LibrarySummary> {

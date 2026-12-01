@@ -4,13 +4,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from vocabulary import LABELS, PAIR, ZH
+
 MODEL = Path(__file__).parent / "models" / "yolov8n.onnx"
-LABELS = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 6: "train",
-          14: "bird", 15: "cat", 16: "dog", 24: "backpack", 39: "bottle", 56: "chair"}
-ZH = {"person": "行人", "bicycle": "自行车", "car": "汽车", "motorcycle": "摩托车",
-      "bus": "公交车", "train": "火车", "bird": "鸟", "cat": "猫", "dog": "狗",
-      "backpack": "背包", "bottle": "瓶子", "chair": "椅子"}
-PAIR = "person+car"
 
 
 class Detector:

@@ -4,7 +4,8 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from detector import PAIR, scan_video
+from detector import scan_video
+from vocabulary import PAIRS
 from indexer import SegmentBuilder, ShotSegments
 from selective_probe import selective_records
 
@@ -24,14 +25,16 @@ def connect(home):
        CREATE TABLE IF NOT EXISTS clips(
          video_id TEXT REFERENCES videos(id), label TEXT, start REAL, end REAL,
          score REAL, peak REAL, thumb BLOB, PRIMARY KEY(video_id,label,start));
+       CREATE TABLE IF NOT EXISTS video_topics(
+         video_id TEXT REFERENCES videos(id), topic TEXT, PRIMARY KEY(video_id,topic));
        CREATE INDEX IF NOT EXISTS by_label ON clips(label,video_id,start);
     """)
     # Keep old results searchable while the new segment rule awaits a rebuild.
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version < 6:
+    if version < 7:
         with db:
             db.execute("UPDATE videos SET status='待更新' WHERE hz IS NOT NULL")
-            db.execute("PRAGMA user_version=6")
+            db.execute("PRAGMA user_version=7")
     return db
 
 
@@ -104,13 +107,13 @@ def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people
         midpoint_people = hz == 2 and misses == 1 and not street_layout
     try:
         builder = ShotSegments(hz, misses, estimate_person_start=street_layout, midpoint_people=midpoint_people)
-        pair_builder = SegmentBuilder(hz, 0, labels=(PAIR,))
+        pair_builder = SegmentBuilder(hz, 0, labels=PAIRS)
         joint_records = []
         cuts = []
         def cut(t):
             nonlocal pair_builder
             joint_records.extend(pair_builder.finish(t))
-            pair_builder = SegmentBuilder(hz, 0, labels=(PAIR,))
+            pair_builder = SegmentBuilder(hz, 0, labels=PAIRS)
             cuts.append(t)
             builder.cut(t)
 
@@ -122,8 +125,9 @@ def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people
             for label, score, _ in hits:
                 best[label] = max(best.get(label, 0), score)
             joint = []
-            if "person" in best and "car" in best:
-                joint.append((PAIR, min(best["person"], best["car"]), None))
+            for pair, (a,b) in PAIRS.items():
+                if a in best and b in best:
+                    joint.append((pair, min(best[a], best[b]), None))
             pair_builder.add((t, joint, thumb))
             if selective:
                 hints.append((t, detector.person_hints))

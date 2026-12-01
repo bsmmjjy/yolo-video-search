@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from storage import build, connect, ingest
-from web_server import create_app, is_short_shot, parse_label_query
+from web_server import create_app, is_short_shot, parse_label_query, query_clips
 
 
 async def _call_asgi(
@@ -63,11 +63,29 @@ class WebServerTests(unittest.TestCase):
         self.assertEqual(parse_label_query("全部"), (None, True))
         self.assertEqual(parse_label_query("行人"), ("person", True))
         self.assertEqual(parse_label_query("CAR"), ("car", True))
-        self.assertEqual(parse_label_query("飞机"), (None, False))
+        self.assertEqual(parse_label_query("恐龙"), (None, False))
 
         self.assertTrue(is_short_shot(0.0, 0.2))
         self.assertTrue(is_short_shot(1.0, 3.0))
         self.assertFalse(is_short_shot(1.0, 3.1))
+
+    def test_group_alias_and_curated_topic(self):
+        self.assertEqual(parse_label_query("我想找有狗狗和人同框的镜头"), ("person+dog", True))
+        self.assertEqual(parse_label_query("猫和马同时出现"), (None, False))
+        with tempfile.TemporaryDirectory() as home:
+            db = connect(home)
+            try:
+                source = ingest(db,home,"animals.mp4",io.BytesIO(b"test"))
+                other = ingest(db,home,"drift-turn.mp4",io.BytesIO(b"other"))
+                with db:
+                    db.executemany("INSERT INTO clips VALUES(?,?,?,?,?,?,?)", [
+                        (source,"dog",0,1,.9,0,None),(other,"car",0,1,.9,0,None)])
+                    db.execute("INSERT INTO video_topics VALUES(?,?)",(source,"汽车漂移"))
+                self.assertEqual([x["label"] for x in query_clips(db,q="动物")["items"]], ["dog"])
+                self.assertEqual([x["id"] for x in query_clips(db,q="漂移")["items"]], [source])
+                self.assertEqual(query_clips(db,q="漂移",video_id=other)["total"],0)
+            finally:
+                db.close()
 
     def test_joint_search_requires_same_frame_and_splits_on_missing_class(self):
         people = ("person", .90, (0, 0, 10, 20))

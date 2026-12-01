@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchSearchTerms } from "../api/client";
+import { fetchSearchFacets } from "../api/client";
 import { RotateCcw } from "lucide-react";
 import type {
   ClipsQueryParams,
@@ -37,13 +37,17 @@ export function FilterBar({
   onChange,
   onReset,
 }: FilterBarProps) {
-  const [terms, setTerms] = useState<string[]>([]);
+  const [facets, setFacets] = useState<Record<string, Record<string, number>>>({});
   useEffect(() => {
     const request = new AbortController();
     // Free-text search also works when suggestions are unavailable.
-    fetchSearchTerms(request.signal).then(setTerms).catch(() => {});
+    fetchSearchFacets(request.signal).then(setFacets).catch(() => {});
     return () => request.abort();
-  }, []);
+  }, [summary.indexed_videos, summary.total_clips]);
+  const groups = Object.entries(facets).map(([group, counts]) => ({
+    group, entries: Object.entries(counts).filter(([, count]) => count > 0),
+  })).filter(({ entries }) => entries.length > 0);
+  const terms = groups.flatMap(({ entries }) => entries.map(([term]) => term));
 
   const categories = [
     {
@@ -88,6 +92,21 @@ export function FilterBar({
       </div>
 
       <div className="nle-controls">
+        <select
+          className="nle-select"
+          aria-label="浏览可检索词条"
+          value={terms.includes(query.q) ? query.q : ""}
+          onChange={(e) => onChange({ q: e.target.value || "全部" })}
+        >
+          <option value="">浏览词库（全部素材）</option>
+          {groups.map(({ group, entries }) => (
+            <optgroup key={group} label={group}>
+              {entries.map(([term, count]) => (
+                <option key={term} value={term}>{term} · {count} 段</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
         <input
           type="text"
           className="nle-input"
@@ -98,7 +117,7 @@ export function FilterBar({
             onChange({ q: v.trim() === "" ? "全部" : v });
           }}
           list="indexed-object-terms"
-          placeholder="搜索目标，如椅子、汽车…"
+          placeholder="输入目标或主题，如单车、冲浪…"
           aria-label="物体类别关键词"
         />
 
