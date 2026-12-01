@@ -24,7 +24,7 @@ class ProjectTests(unittest.TestCase):
         rows = np.zeros((4, 85), dtype=np.float32)
         rows[:, :4] = [(8, 8, 4, 4), (20, 20, 4, 4), (30, 30, 4, 4), (40, 40, 4, 4)]
         rows[0, 4] = .75                          # person
-        rows[1, [4, 5]] = [.75, .90]             # bicycle beats person
+        rows[1, [4, 8]] = [.75, .90]             # airplane beats person
         rows[2, [4, 6]] = [.30, .80]             # car beats person
         rows[3, [4, 84]] = [.10, .75]            # hint only
         with patch.object(detector, "net", create=True) as net:

@@ -4,7 +4,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from detector import scan_video
+from detector import PAIR, scan_video
 from indexer import SegmentBuilder, ShotSegments
 from selective_probe import selective_records
 
@@ -28,13 +28,10 @@ def connect(home):
     """)
     # Keep old results searchable while the new segment rule awaits a rebuild.
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version < 5:
+    if version < 6:
         with db:
-            if version < 2:
-                db.execute("UPDATE videos SET status='待更新' WHERE hz IS NOT NULL")
-            else:
-                db.execute("UPDATE videos SET status='待更新' WHERE hz=2 AND misses=1")
-            db.execute("PRAGMA user_version=5")
+            db.execute("UPDATE videos SET status='待更新' WHERE hz IS NOT NULL")
+            db.execute("PRAGMA user_version=6")
     return db
 
 
@@ -107,17 +104,31 @@ def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people
         midpoint_people = hz == 2 and misses == 1 and not street_layout
     try:
         builder = ShotSegments(hz, misses, estimate_person_start=street_layout, midpoint_people=midpoint_people)
+        pair_builder = SegmentBuilder(hz, 0, labels=(PAIR,))
+        joint_records = []
         cuts = []
         def cut(t):
+            nonlocal pair_builder
+            joint_records.extend(pair_builder.finish(t))
+            pair_builder = SegmentBuilder(hz, 0, labels=(PAIR,))
             cuts.append(t)
             builder.cut(t)
 
         hints = []
         def regular(sample):
             builder.add(sample)
-            hints.append((sample[0], detector.person_hints))
+            t, hits, thumb = sample
+            best = {}
+            for label, score, _ in hits:
+                best[label] = max(best.get(label, 0), score)
+            joint = []
+            if "person" in best and "car" in best:
+                joint.append((PAIR, min(best["person"], best["car"]), None))
+            pair_builder.add((t, joint, thumb))
+            if selective:
+                hints.append((t, detector.person_hints))
 
-        duration = scan_video(row["path"], detector, hz, regular if selective else builder.add, on_cut=cut if person_probe is not None else builder.cut,
+        duration = scan_video(row["path"], detector, hz, regular, on_cut=cut,
                               street_layout=street_layout)
         records = builder.finish(duration)
         if person_probe is not None and hz == 2 and misses == 1:
@@ -125,6 +136,7 @@ def build(db, key, detector, hz, misses, *, street_layout=False, midpoint_people
                 records.extend(selective_records(row["path"], person_probe, records, duration, cuts, hints))
             else:
                 records.extend(pedestrian_gap_records(row["path"], person_probe, records, duration, cuts))
+        records.extend(joint_records + pair_builder.finish(duration))
         with db:
             db.execute("DELETE FROM clips WHERE video_id=?", (key,))
             db.executemany("INSERT INTO clips VALUES(?,?,?,?,?,?,?)",

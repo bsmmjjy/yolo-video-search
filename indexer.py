@@ -3,7 +3,8 @@ from detector import ZH
 
 
 class SegmentBuilder:
-    def __init__(self, hz, misses, singleton_confidence=0.5, *, estimate_person_start=False, midpoint_people=False):
+    def __init__(self, hz, misses, singleton_confidence=0.5, *, estimate_person_start=False, midpoint_people=False, labels=ZH):
+        self.labels = labels
         self.step = 1 / hz
         self.singleton_confidence = singleton_confidence
         self.misses = misses
@@ -16,7 +17,7 @@ class SegmentBuilder:
 
     def add(self, sample):
         t, hits, thumb = sample
-        for label in ZH:
+        for label in self.labels:
             score = max((s for name, s, _ in hits if name == label), default=None)
             if score is None:
                 if label in self.active:

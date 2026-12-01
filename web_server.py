@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import time
 from contextlib import closing
 from pathlib import Path
@@ -23,8 +24,9 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Respon
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from detector import Detector, ZH
+from detector import Detector, PAIR, ZH
 from preview import excerpt
+from marked_video import marked_video
 from storage import ROOT, build, connect, ingest
 
 SHORT_SHOT_SECONDS = 2.0
@@ -44,6 +46,9 @@ LABEL_ALIASES: dict[str, str | None] = {
     "车": "car",
     "轿车": "car",
     "车辆": "car",
+    **{alias: label for label, zh in ZH.items() for alias in (zh, label)},
+    "单车": "bicycle", "公交": "bus", "巴士": "bus", "小狗": "dog", "小猫": "cat",
+    "书包": "backpack", "水瓶": "bottle", "飞鸟": "bird",
     "car": "car",
     "cars": "car",
     "vehicle": "car",
@@ -53,8 +58,12 @@ LABEL_ALIASES: dict[str, str | None] = {
 def parse_label_query(raw: str) -> tuple[str | None, bool]:
     """解析检索关键词，返回 (label_or_none, is_valid)。"""
     normalized = (raw or "").strip().lower()
+    normalized = normalized.removesuffix("的片段").removesuffix("同时出现").removesuffix("同框").strip()
     if normalized in LABEL_ALIASES:
         return LABEL_ALIASES[normalized], True
+    parts = re.split(r"\s*(?:和|与|\+|\band\b)\s*", normalized)
+    if len(parts) == 2 and {LABEL_ALIASES.get(part) for part in parts} == {"person", "car"}:
+        return PAIR, True
     return None, False
 
 
@@ -73,7 +82,8 @@ def _build_clip_urls(video_id: str, label: str, start: float) -> dict[str, str]:
         "thumb_url": f"/api/thumbs/{quote(video_id)}/{quote(label)}/{float(start):.6f}",
         "excerpt_url": f"/api/media/excerpt?{qs}",
         "download_url": f"/api/media/excerpt?{qs}&download=1",
-        "original_url": f"/api/media/original/{quote(video_id)}",
+        "original_url": f"/api/media/excerpt?{qs}&context=1",
+        "clean_original_url": f"/api/media/original/{quote(video_id)}",
     }
 
 
@@ -201,7 +211,7 @@ def query_clips(
                 "id": r["id"],
                 "name": r["name"],
                 "label": r["label"],
-                "label_zh": ZH.get(r["label"], r["label"]),
+                "label_zh": ("行人和汽车" if r["label"] == PAIR else ZH[r["label"]]),
                 "start": start,
                 "end": end,
                 "duration": max(0.0, end - start),
@@ -456,7 +466,7 @@ def create_app(home: Path | None = None) -> Starlette:
                     "id": video_id,
                     "name": video["name"],
                     "label": r["label"],
-                    "label_zh": ZH.get(r["label"], r["label"]),
+                    "label_zh": ("行人和汽车" if r["label"] == PAIR else ZH[r["label"]]),
                     "start": start,
                     "end": end,
                     "duration": max(0.0, end - start),
@@ -522,7 +532,10 @@ def create_app(home: Path | None = None) -> Starlette:
         if not row:
             return JSONResponse({"error": "未找到对应片段"}, status_code=404)
         hit = dict(row)
-        clip_path = await asyncio.to_thread(excerpt, resolved_home, hit)
+        if download or qp.get("clean") == "1":
+            clip_path = await asyncio.to_thread(excerpt, resolved_home, hit)
+        else:
+            clip_path = await asyncio.to_thread(marked_video, resolved_home, hit, qp.get("context") == "1")
         stem = Path(hit["name"]).stem
         export_name = f"{stem}_{hit['label']}_{hit['start']:.2f}s-{hit['end']:.2f}s.mp4"
         if download:
@@ -547,7 +560,11 @@ def create_app(home: Path | None = None) -> Starlette:
             status_code=503,
         )
 
+    async def api_labels(request: Request) -> JSONResponse:
+        return JSONResponse({"labels": ZH, "combinations": {PAIR: ["person", "car"]}})
+
     routes: list[Route | Mount] = [
+        Route("/api/labels", api_labels),
         Route("/api/health", api_health),
         Route("/api/summary", api_summary),
         Route("/api/videos", api_videos),

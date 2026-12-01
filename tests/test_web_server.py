@@ -69,6 +69,27 @@ class WebServerTests(unittest.TestCase):
         self.assertTrue(is_short_shot(1.0, 3.0))
         self.assertFalse(is_short_shot(1.0, 3.1))
 
+    def test_joint_search_requires_same_frame_and_splits_on_missing_class(self):
+        people = ("person", .90, (0, 0, 10, 20))
+        car = ("car", .80, (20, 5, 40, 15))
+        with tempfile.TemporaryDirectory() as home:
+            db = connect(home)
+            try:
+                key = ingest(db, home, "joint.mp4", io.BytesIO(b"joint"))
+                def scan(path, net, hz, consume, **kwargs):
+                    for i, hits in enumerate(([people], [car], [people,car], [people], [people,car])):
+                        consume((i/2, hits, b"thumb"))
+                    return 2.5
+                with patch("storage.scan_video", side_effect=scan):
+                    build(db, key, None, 2, 1)
+                rows = db.execute("SELECT start,end,score FROM clips WHERE label='person+car' ORDER BY start")
+                self.assertEqual([tuple(r) for r in rows], [(1,1.5,.8), (2,2.5,.8)])
+                for q in ("行人和汽车同时出现的片段", "车与人同框", "person and car", "car+person"):
+                    self.assertEqual(parse_label_query(q), ("person+car", True))
+                self.assertEqual(parse_label_query("书包"), ("backpack", True))
+            finally:
+                db.close()
+
     def test_uploaded_video_builds_and_streams_completion(self):
         with tempfile.TemporaryDirectory() as tmp:
             app = create_app(Path(tmp))
