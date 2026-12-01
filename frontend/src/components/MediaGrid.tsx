@@ -5,6 +5,7 @@ import { formatDuration } from "../utils/format";
 
 interface MediaGridProps {
   videos: VideoItem[];
+  runningVideoId?: string;
   onJumpSearchVideo: (videoId: string) => void;
 }
 
@@ -21,7 +22,11 @@ function statusBadgeClass(status: string): string {
   }
 }
 
-export function MediaGrid({ videos, onJumpSearchVideo }: MediaGridProps) {
+export function MediaGrid({
+  videos,
+  runningVideoId,
+  onJumpSearchVideo,
+}: MediaGridProps) {
   return (
     <section>
       <div
@@ -83,6 +88,21 @@ export function MediaGrid({ videos, onJumpSearchVideo }: MediaGridProps) {
                     <span>{v.name}</span>
                   </div>
                 )}
+                <span
+                  className={`thumb-overlay-tl ${
+                    v.id === runningVideoId
+                      ? "person"
+                      : v.status === "已索引"
+                        ? "car"
+                        : ""
+                  }`}
+                >
+                  {v.id === runningVideoId ? "⚡ 正在扫描" : v.status}
+                </span>
+                <span className="thumb-overlay-tr">
+                  {v.duration > 0 ? formatDuration(v.duration) : "--"}
+                </span>
+                {v.id === runningVideoId && <div className="video-scanline loop" />}
               </div>
 
               <div

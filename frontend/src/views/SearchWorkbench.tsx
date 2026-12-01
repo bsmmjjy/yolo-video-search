@@ -18,6 +18,8 @@ interface SearchWorkbenchProps {
   summary: LibrarySummary;
   videos: VideoItem[];
   query: ClipsQueryParams;
+  initialClipKey?: string;
+  onConsumeInitialClipKey?: () => void;
   onChangeQuery: (next: Partial<ClipsQueryParams>) => void;
   onResetQuery: () => void;
   onGoLibrary: () => void;
@@ -28,6 +30,8 @@ export function SearchWorkbench({
   summary,
   videos,
   query,
+  initialClipKey,
+  onConsumeInitialClipKey,
   onChangeQuery,
   onResetQuery,
   onGoLibrary,
@@ -42,8 +46,15 @@ export function SearchWorkbench({
     items: [],
   });
   const [loading, setLoading] = useState(false);
-  const [activeKey, setActiveKey] = useState<string>("");
+  const [activeKey, setActiveKey] = useState<string>(initialClipKey ?? "");
   const [timeline, setTimeline] = useState<TimelineResponse | null>(null);
+
+  useEffect(() => {
+    if (initialClipKey) {
+      setActiveKey(initialClipKey);
+      onConsumeInitialClipKey?.();
+    }
+  }, [initialClipKey, onConsumeInitialClipKey]);
 
   // 拉取筛选后的命中片段列表
   useEffect(() => {

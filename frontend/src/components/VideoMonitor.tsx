@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ClipItem, TimelineResponse } from "../api/types";
 import { clamp, formatDuration, formatTimecode } from "../utils/format";
 import { InteractiveTimeline } from "./InteractiveTimeline";
+import { LightBeamButton } from "./LightBeamButton";
 
 interface VideoMonitorProps {
   activeClip: ClipItem;
@@ -38,10 +39,16 @@ export function VideoMonitor({
   const [mode, setMode] = useState<PlayerMode>("excerpt");
   const [globalTime, setGlobalTime] = useState<number>(activeClip.start);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [scanAnimKey, setScanAnimKey] = useState<string>(activeClip.key);
+  const [showScanline, setShowScanline] = useState<boolean>(true);
 
-  // 切换片段或播放模式时重置 Playhead 到命中起点
+  // 切换片段或播放模式时重置 Playhead 并触发约 1.15s 激光扫屏过渡
   useEffect(() => {
     setGlobalTime(activeClip.start);
+    setScanAnimKey(`${activeClip.key}-${mode}`);
+    setShowScanline(true);
+    const timer = window.setTimeout(() => setShowScanline(false), 1200);
+    return () => window.clearTimeout(timer);
   }, [activeClip.key, activeClip.start, mode]);
 
   // 原片模式下加载元数据后自动定位到当前命中起点
@@ -179,7 +186,7 @@ export function VideoMonitor({
           </div>
         </div>
 
-        {/* 主播放器 + 实时时间码 HUD */}
+        {/* 主播放器 + 实时时间码 HUD + YOLO TRACKING 徽章 + 切段激光扫屏线 */}
         <div className="monitor-video-wrap">
           <div className="monitor-hud">
             <span className="monitor-hud-dot" />
@@ -187,6 +194,11 @@ export function VideoMonitor({
               {mode === "excerpt" ? "CLIP" : "RAW"} · TC {formatTimecode(globalTime)}
             </span>
           </div>
+          <div className="monitor-tracking-badge">
+            <span className="monitor-tracking-dot" />
+            <span>YOLO TRACKING · {activeClip.label.toUpperCase()}</span>
+          </div>
+          {showScanline && <div key={scanAnimKey} className="video-scanline" />}
           <video
             key={`${activeClip.key}-${mode}`}
             ref={videoRef}
@@ -212,14 +224,10 @@ export function VideoMonitor({
             上一段
           </button>
 
-          <a
-            href={activeClip.download_url}
-            className="btn btn-primary anim-shimmer"
-            download
-          >
+          <LightBeamButton href={activeClip.download_url} download fullWidth>
             <Download size={15} />
             导出精确 MP4
-          </a>
+          </LightBeamButton>
 
           <button
             type="button"

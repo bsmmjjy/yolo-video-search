@@ -45,6 +45,34 @@ export function InteractiveTimeline({
 
   const playheadPct = clamp((currentTimeSec / safeDuration) * 100, 0, 100);
 
+  // 依据时间轴 48 个采样槽内的命中数量与最高置信度，计算底部信号波形柱高度
+  const waveBars = useMemo(() => {
+    const count = 48;
+    const slotDuration = safeDuration / count;
+    return Array.from({ length: count }, (_, idx) => {
+      const slotStart = idx * slotDuration;
+      const slotEnd = slotStart + slotDuration;
+      let maxScore = 0;
+      let hitCount = 0;
+      for (const clip of clips) {
+        if (clip.end > slotStart && clip.start < slotEnd) {
+          hitCount += 1;
+          maxScore = Math.max(maxScore, clip.score);
+        }
+      }
+      const active = hitCount > 0;
+      const heightPct = active
+        ? clamp(Math.round(32 + maxScore * 45 + (hitCount - 1) * 16), 28, 100)
+        : 18;
+      return {
+        idx,
+        active,
+        heightPct,
+        delaySec: ((idx % 9) * 0.16).toFixed(2),
+      };
+    });
+  }, [clips, safeDuration]);
+
   const tracks: Array<{
     key: "person" | "car";
     title: string;
@@ -200,12 +228,36 @@ export function InteractiveTimeline({
                       left: `${playheadPct}%`,
                       height: "calc(200% + 14px)",
                     }}
-                  />
+                  >
+                    <span className="timeline-playhead-trail" />
+                  </div>
                 )}
               </div>
             </div>
           );
         })}
+
+        {/* 信号活动波形轨（源自 AI Video Editor Hero Luma） */}
+        <div className="timeline-track-row">
+          <span
+            className="timeline-track-label"
+            style={{ color: "var(--text-dim)", fontSize: "0.7rem" }}
+          >
+            信号波
+          </span>
+          <div className="timeline-wave-lane" aria-hidden="true">
+            {waveBars.map((bar) => (
+              <span
+                key={bar.idx}
+                className={`timeline-wave-bar ${bar.active ? "" : "idle"}`}
+                style={{
+                  height: `${bar.heightPct}%`,
+                  animationDelay: bar.active ? `${bar.delaySec}s` : undefined,
+                }}
+              />
+            ))}
+          </div>
+        </div>
       </div>
 
       <div className="timeline-legend">

@@ -100,6 +100,14 @@ export function ClipCardStream({
                   className="clip-thumb-img"
                   loading="lazy"
                 />
+                <span
+                  className={`thumb-overlay-tl ${
+                    clip.label === "person" ? "person" : "car"
+                  }`}
+                >
+                  {clip.label_zh}
+                </span>
+                <span className="thumb-overlay-tr">{clip.score.toFixed(2)}</span>
               </div>
 
               <div className="clip-info">

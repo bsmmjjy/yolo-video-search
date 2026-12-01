@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { FileVideo, Loader2, Sparkles, Trash2, UploadCloud } from "lucide-react";
 import { useRef, useState } from "react";
+import { LightBeamButton } from "./LightBeamButton";
 
 interface UploadDropzoneProps {
   busy: boolean;
@@ -156,25 +157,48 @@ export function UploadDropzone({
           marginTop: "0.8rem",
         }}
       >
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={busy || selectedFiles.length === 0}
-          onClick={() => void handleUploadClick()}
-        >
-          {busy ? <Loader2 size={15} className="anim-radar" /> : <UploadCloud size={15} />}
-          加入素材库 {selectedFiles.length > 0 ? `(${selectedFiles.length})` : ""}
-        </button>
+        {selectedFiles.length > 0 ? (
+          <>
+            <LightBeamButton
+              fullWidth
+              disabled={busy}
+              onClick={() => void handleUploadClick()}
+            >
+              {busy ? <Loader2 size={15} className="anim-radar" /> : <UploadCloud size={15} />}
+              加入素材库 ({selectedFiles.length})
+            </LightBeamButton>
 
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={busy}
-          onClick={() => void onLoadDemo()}
-        >
-          {busy ? <Loader2 size={15} className="anim-radar" /> : <Sparkles size={15} color="#38BDF8" />}
-          载入 KITTI 示例 (6 段)
-        </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={busy}
+              onClick={() => void onLoadDemo()}
+            >
+              {busy ? <Loader2 size={15} className="anim-radar" /> : <Sparkles size={15} color="#38BDF8" />}
+              载入 KITTI 示例 (6 段)
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled
+            >
+              <UploadCloud size={15} />
+              加入素材库
+            </button>
+
+            <LightBeamButton
+              fullWidth
+              disabled={busy}
+              onClick={() => void onLoadDemo()}
+            >
+              {busy ? <Loader2 size={15} className="anim-radar" /> : <Sparkles size={15} color="#38BDF8" />}
+              载入 KITTI 示例 (6 段)
+            </LightBeamButton>
+          </>
+        )}
       </div>
     </motion.div>
   );

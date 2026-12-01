@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Cpu, Loader2, Radar, Rocket, XCircle } from "lucide-react";
 import type { VideoItem } from "../api/types";
+import { LightBeamButton } from "./LightBeamButton";
 
 export interface StreamProgressState {
   running: boolean;
@@ -126,10 +127,8 @@ export function IndexEnginePanel({
         )}
       </div>
 
-      <button
-        type="button"
-        className={`btn btn-primary ${streamState.running ? "anim-shimmer" : ""}`}
-        style={{ width: "100%" }}
+      <LightBeamButton
+        fullWidth
         disabled={streamState.running || queueCount === 0}
         onClick={onStartIndex}
       >
@@ -144,7 +143,7 @@ export function IndexEnginePanel({
             建立 / 更新索引
           </>
         )}
-      </button>
+      </LightBeamButton>
 
       {/* SSE 实时扫描进度面板 */}
       <AnimatePresence>

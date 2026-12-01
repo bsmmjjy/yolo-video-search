@@ -1,4 +1,19 @@
-/* 电影暗房关键帧动效库 */
+/* 电影暗房关键帧动效库（融合 Jiro Build 精选动效） */
+
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes beamBorderSpin {
+  from {
+    --beam-angle: 0deg;
+  }
+  to {
+    --beam-angle: 360deg;
+  }
+}
 
 @keyframes auroraDriftA {
   0% {
@@ -42,6 +57,54 @@
   }
   100% {
     box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+}
+
+@keyframes trackingPulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.72);
+  }
+  55% {
+    opacity: 0.72;
+    box-shadow: 0 0 0 7px rgba(52, 211, 153, 0);
+  }
+}
+
+@keyframes videoScanSweep {
+  0% {
+    top: -14%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  88% {
+    opacity: 0.95;
+  }
+  100% {
+    top: 108%;
+    opacity: 0;
+  }
+}
+
+@keyframes waveformPulse {
+  0%, 100% {
+    transform: scaleY(0.68);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scaleY(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes gridPerspectiveFlow {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 0 48px;
   }
 }
 

@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 
+interface AmbientBackgroundProps {
+  scanning?: boolean;
+}
+
 /**
- * 动态电影暗房氛围背景：漂移极光、坐标暗房网格与鼠标柔和聚光灯。
+ * 动态电影暗房氛围背景：
+ * 十字科技网格、漂移极光、鼠标柔和聚光灯，以及纯 CSS 3D 透视扫描网格。
  */
-export function AmbientBackground() {
+export function AmbientBackground({ scanning = false }: AmbientBackgroundProps) {
   const [pos, setPos] = useState({ x: 520, y: 240 });
 
   useEffect(() => {
@@ -15,7 +20,12 @@ export function AmbientBackground() {
   }, []);
 
   return (
-    <div className="ambient-root" aria-hidden="true">
+    <div
+      className={`ambient-root ${scanning ? "is-scanning" : ""}`}
+      aria-hidden="true"
+    >
+      <div className="ambient-perspective-ceiling" />
+      <div className="ambient-perspective-floor" />
       <div className="ambient-grid" />
       <div className="ambient-orb-a" />
       <div className="ambient-orb-b" />

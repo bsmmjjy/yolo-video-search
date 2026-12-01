@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import {
+  fetchClips,
   fetchSummary,
   fetchVideos,
   loadDemoVideos,
@@ -8,6 +9,7 @@ import {
   uploadVideos,
 } from "./api/client";
 import type {
+  ClipItem,
   ClipsQueryParams,
   LibrarySummary,
   VideoItem,
@@ -44,10 +46,12 @@ const DEFAULT_QUERY: ClipsQueryParams = {
 export function App() {
   const [summary, setSummary] = useState<LibrarySummary>(EMPTY_SUMMARY);
   const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [featuredClips, setFeaturedClips] = useState<ClipItem[]>([]);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("library");
   const [initializedTab, setInitializedTab] = useState(false);
 
   const [query, setQuery] = useState<ClipsQueryParams>(DEFAULT_QUERY);
+  const [jumpClipKey, setJumpClipKey] = useState<string>("");
   const [uploadBusy, setUploadBusy] = useState(false);
   const [hz, setHz] = useState(2);
   const [misses, setMisses] = useState(1);
@@ -62,9 +66,20 @@ export function App() {
   const { toasts, pushToast, dismissToast } = useToast();
 
   const refreshData = useCallback(async () => {
-    const [sumRes, vidRes] = await Promise.all([fetchSummary(), fetchVideos()]);
+    const [sumRes, vidRes, topClipsRes] = await Promise.all([
+      fetchSummary(),
+      fetchVideos(),
+      fetchClips({
+        q: "全部",
+        videoId: "ALL",
+        minScore: 0.25,
+        shot: "all",
+        sort: "score_desc",
+      }),
+    ]);
     setSummary(sumRes);
     setVideos(vidRes);
+    setFeaturedClips(topClipsRes.items.slice(0, 5));
     return { sumRes, vidRes };
   }, []);
 
@@ -201,9 +216,13 @@ export function App() {
     });
   };
 
+  const runningVideoId = streamState.running
+    ? streamState.items.find((it) => it.status === "running")?.id
+    : undefined;
+
   return (
     <>
-      <AmbientBackground />
+      <AmbientBackground scanning={streamState.running} />
       <ToastCenter toasts={toasts} onDismiss={dismissToast} />
 
       <div className="app-shell">
@@ -227,6 +246,8 @@ export function App() {
                   summary={summary}
                   videos={videos}
                   query={query}
+                  initialClipKey={jumpClipKey}
+                  onConsumeInitialClipKey={() => setJumpClipKey("")}
                   onChangeQuery={(next) =>
                     setQuery((prev) => ({ ...prev, ...next }))
                   }
@@ -246,6 +267,8 @@ export function App() {
                 <MediaLibraryView
                   summary={summary}
                   videos={videos}
+                  featuredClips={featuredClips}
+                  runningVideoId={runningVideoId}
                   uploadBusy={uploadBusy}
                   hz={hz}
                   misses={misses}
@@ -256,7 +279,13 @@ export function App() {
                   onChangeMisses={setMisses}
                   onStartIndex={handleStartIndex}
                   onJumpSearchVideo={(videoId) => {
+                    setJumpClipKey("");
                     setQuery({ ...DEFAULT_QUERY, videoId });
+                    setActiveTab("search");
+                  }}
+                  onSelectFeaturedClip={(clip) => {
+                    setQuery(DEFAULT_QUERY);
+                    setJumpClipKey(clip.key);
                     setActiveTab("search");
                   }}
                 />
