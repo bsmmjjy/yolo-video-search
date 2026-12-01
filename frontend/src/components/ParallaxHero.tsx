@@ -1,9 +1,9 @@
 import { motion, useScroll, useTransform } from "framer-motion";
-import { FolderKanban, Play } from "lucide-react";
 import { useRef } from "react";
 import type { ClipItem, LibrarySummary } from "../api/types";
 import { formatTimecode } from "../utils/format";
-import { LightBeamButton } from "./LightBeamButton";
+import { ActionLink } from "./ActionLink";
+import { RevealText } from "./RevealText";
 
 interface ParallaxHeroProps {
   summary: LibrarySummary;
@@ -14,7 +14,7 @@ interface ParallaxHeroProps {
 }
 
 /**
- * 视差滚动主视觉区块。
+ * 全屏电影海报式首屏：真实剧照铺满视口，随滚动轻微下移，左下衬线主标，右下剧照编目。
  */
 export function ParallaxHero({
   summary,
@@ -29,109 +29,99 @@ export function ParallaxHero({
     offset: ["start start", "end start"],
   });
 
-  const leftY = useTransform(scrollYProgress, [0, 1], [0, -48]);
-  const leftOpacity = useTransform(scrollYProgress, [0, 0.82], [1, 0.2]);
-  const rightY = useTransform(scrollYProgress, [0, 1], [0, 62]);
-  const rightRotate = useTransform(scrollYProgress, [0, 1], [0, -2.5]);
-  const rightScale = useTransform(scrollYProgress, [0, 1], [1, 0.96]);
+  const bgY = useTransform(scrollYProgress, [0, 1], ["0%", "14%"]);
+  const bgScale = useTransform(scrollYProgress, [0, 1], [1.02, 1.1]);
+  const copyY = useTransform(scrollYProgress, [0, 1], [0, -34]);
+  const copyOpacity = useTransform(scrollYProgress, [0, 0.85], [1, 0.25]);
 
   return (
-    <section ref={heroRef} className="parallax-hero">
-      <div className="hero-grid">
-        <motion.div
-          className="hero-copy"
-          style={{ y: leftY, opacity: leftOpacity }}
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        >
-          <h1 className="hero-headline">
-            快速找到
-            <br />
-            <span className="hero-headline-accent">你要的那几秒画面</span>
-          </h1>
+    <section ref={heroRef} className="cinema-hero">
+      <motion.div
+        className="cinema-hero-bg"
+        style={{ y: bgY, scale: bgScale }}
+        aria-hidden="true"
+      >
+        {heroClip ? (
+          <img
+            src={heroClip.thumb_url}
+            alt={heroClip.name}
+            className="cinema-hero-img"
+          />
+        ) : (
+          <div className="cinema-hero-fallback" />
+        )}
+      </motion.div>
 
-          <p className="hero-lead">
-            导入视频素材，按画面中的目标自动整理成片段，直接预览时间轴并导出所需区间。
+      <div className="cinema-hero-scrim" aria-hidden="true" />
+
+      <motion.div
+        className="cinema-hero-content"
+        style={{ y: copyY, opacity: copyOpacity }}
+      >
+        <div>
+          <div className="cinema-hero-kicker">
+            <span className="rec-dot" aria-hidden="true" />
+            <span>ARCHIVE · {String(summary.total_videos).padStart(2, "0")} REELS</span>
+            <span style={{ color: "var(--ink-dim)" }}>/</span>
+            <span>{String(summary.total_clips).padStart(2, "0")} CLIPS</span>
+          </div>
+
+          <RevealText
+            as="h1"
+            className="cinema-hero-title"
+            lines={["快速找到", "你要的那几秒画面"]}
+            delay={0.05}
+          />
+
+          <p className="cinema-hero-lead">
+            导入本地视频素材，按画面中的目标自动切分为清晰区间，直接对照时间轴预览并导出所需片段。
           </p>
 
-          <div className="hero-cta-row">
-            <LightBeamButton onClick={onEnterWorkbench}>
-              <Play size={15} />
-              进入检索工作台 ({summary.total_clips})
-            </LightBeamButton>
-
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onEnterLibrary}
-            >
-              <FolderKanban size={15} />
-              管理素材资产 ({summary.total_videos})
-            </button>
+          <div className="cinema-hero-actions">
+            <ActionLink variant="solid" arrow="right" onClick={onEnterWorkbench}>
+              进入工作台
+            </ActionLink>
+            <ActionLink variant="link" arrow="up-right" onClick={onEnterLibrary}>
+              浏览素材库
+            </ActionLink>
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
-          className="hero-monitor-wrap"
-          style={{ y: rightY, rotateZ: rightRotate, scale: rightScale }}
-          initial={{ opacity: 0, y: 30, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.62, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-        >
-          <div className="glass-panel hero-monitor-card">
-            <div className="hero-monitor-head">
-              <span className="mono-tc">
-                {heroClip ? heroClip.name : "CLIPPULSE"}
-              </span>
-              {heroClip && (
-                <span className="mono-tc" style={{ fontSize: "0.72rem" }}>
-                  {formatTimecode(heroClip.start)}–{formatTimecode(heroClip.end)}
-                </span>
-              )}
-            </div>
-
-            <div
-              className="hero-monitor-stage"
-              role={heroClip ? "button" : undefined}
-              tabIndex={heroClip ? 0 : undefined}
-              onClick={() => heroClip && onPlayHeroClip(heroClip)}
-              onKeyDown={(e) => {
-                if (heroClip && (e.key === "Enter" || e.key === " ")) {
-                  e.preventDefault();
-                  onPlayHeroClip(heroClip);
-                }
+        {heroClip && (
+          <button
+            type="button"
+            className="cinema-hero-still-meta"
+            onClick={() => onPlayHeroClip(heroClip)}
+          >
+            <span
+              className="mono"
+              style={{
+                fontSize: "0.68rem",
+                letterSpacing: "0.14em",
+                color: "var(--ink-muted)",
               }}
             >
-              {heroClip ? (
-                <>
-                  <img
-                    src={heroClip.thumb_url}
-                    alt={heroClip.name}
-                    className="hero-monitor-img"
-                  />
-                  <span className="thumb-overlay-tl person">
-                    {heroClip.label_zh}
-                  </span>
-                  <span className="thumb-overlay-tr">
-                    {heroClip.score.toFixed(2)}
-                  </span>
-                  <div className="video-scanline loop" />
-                  <div className="hero-play-chip">
-                    <Play size={14} fill="currentColor" />
-                    播放片段
-                  </div>
-                </>
-              ) : (
-                <div className="hero-monitor-empty">
-                  <Play size={26} color="#38BDF8" />
-                  <span>前往素材库导入视频即可预览</span>
-                </div>
-              )}
-            </div>
-          </div>
-        </motion.div>
-      </div>
+              FEATURED FRAME · {heroClip.label_zh}
+            </span>
+            <span
+              className="mono still-meta-link"
+              style={{
+                fontSize: "0.86rem",
+                color: "var(--ink-primary)",
+                transition: "color 0.2s ease",
+              }}
+            >
+              {heroClip.name}
+            </span>
+            <span
+              className="mono"
+              style={{ fontSize: "0.78rem", color: "var(--accent-orange)" }}
+            >
+              {formatTimecode(heroClip.start)} — {formatTimecode(heroClip.end)}
+            </span>
+          </button>
+        )}
+      </motion.div>
     </section>
   );
 }

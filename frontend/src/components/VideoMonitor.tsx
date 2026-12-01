@@ -1,18 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Film,
-  Maximize2,
-  X,
-  Zap,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Maximize2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ClipItem, TimelineResponse } from "../api/types";
 import { clamp, formatDuration, formatTimecode } from "../utils/format";
+import { ActionLink } from "./ActionLink";
 import { InteractiveTimeline } from "./InteractiveTimeline";
-import { LightBeamButton } from "./LightBeamButton";
 
 interface VideoMonitorProps {
   activeClip: ClipItem;
@@ -26,6 +18,9 @@ interface VideoMonitorProps {
 
 type PlayerMode = "excerpt" | "original";
 
+/**
+ * 剪辑台黑框视频监视器：支持片段/原片无缝切换、实时时间码、键盘快捷键与代表帧直角灯箱。
+ */
 export function VideoMonitor({
   activeClip,
   activeIndex,
@@ -39,19 +34,11 @@ export function VideoMonitor({
   const [mode, setMode] = useState<PlayerMode>("excerpt");
   const [globalTime, setGlobalTime] = useState<number>(activeClip.start);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [scanAnimKey, setScanAnimKey] = useState<string>(activeClip.key);
-  const [showScanline, setShowScanline] = useState<boolean>(true);
 
-  // 切换片段或播放模式时重置 Playhead 并触发约 1.15s 激光扫屏过渡
   useEffect(() => {
     setGlobalTime(activeClip.start);
-    setScanAnimKey(`${activeClip.key}-${mode}`);
-    setShowScanline(true);
-    const timer = window.setTimeout(() => setShowScanline(false), 1200);
-    return () => window.clearTimeout(timer);
   }, [activeClip.key, activeClip.start, mode]);
 
-  // 原片模式下加载元数据后自动定位到当前命中起点
   const handleLoadedMetadata = () => {
     const el = videoRef.current;
     if (!el) return;
@@ -72,7 +59,6 @@ export function VideoMonitor({
     }
   };
 
-  // 键盘快捷键：左右箭头切片段，空格播放/暂停，Esc 关闭灯箱
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -108,91 +94,51 @@ export function VideoMonitor({
 
   return (
     <>
-      <motion.div
-        className="glass-panel monitor-card"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-      >
-        <div className="monitor-top">
-          <div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.5rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <strong style={{ fontSize: "1rem" }}>🎬 {activeClip.name}</strong>
-              <span
-                className={`badge ${
-                  activeClip.label === "person" ? "badge-person" : "badge-car"
-                }`}
-              >
-                {activeClip.label_zh}
+      <div className="nle-monitor-col">
+        <div className="nle-monitor-head">
+          <div style={{ display: "flex", alignItems: "baseline", gap: "0.75rem", flexWrap: "wrap" }}>
+            <strong style={{ fontSize: "0.98rem", color: "var(--ink-primary)" }}>
+              {activeClip.name}
+            </strong>
+            <span className="mono" style={{ fontSize: "0.76rem", color: "var(--accent-orange)" }}>
+              {activeClip.label_zh}
+            </span>
+            {activeClip.is_short && (
+              <span className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-muted)" }}>
+                · 短镜头
               </span>
-              {activeClip.is_short && (
-                <span className="badge badge-short">
-                  <Zap size={11} /> 短镜头 ≤2s
-                </span>
-              )}
-            </div>
-            <div
-              style={{
-                marginTop: "0.2rem",
-                fontSize: "0.78rem",
-                color: "var(--text-muted)",
-                fontFamily: "var(--font-mono)",
-              }}
-            >
-              #{activeClip.id.slice(0, 8)} · {activeIndex + 1} / {totalCount}
-            </div>
+            )}
+            <span className="mono" style={{ fontSize: "0.74rem", color: "var(--ink-dim)" }}>
+              {String(activeIndex + 1).padStart(2, "0")} / {String(totalCount).padStart(2, "0")}
+            </span>
           </div>
 
-          {/* 精准片段 / 原片上下文 切换 */}
-          <div className="nav-segmented">
+          <div className="nle-tabs" role="group" aria-label="播放模式">
             <button
               type="button"
-              className={`nav-tab ${mode === "excerpt" ? "active" : ""}`}
+              className={`nle-tab-btn ${mode === "excerpt" ? "active" : ""}`}
               onClick={() => setMode("excerpt")}
-              style={{ padding: "0.38rem 0.72rem", fontSize: "0.78rem" }}
             >
-              {mode === "excerpt" && (
-                <motion.span
-                  layoutId="monitor-mode-pill"
-                  className="nav-tab-indicator"
-                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                />
-              )}
-              <span>精确命中段</span>
+              片段
             </button>
             <button
               type="button"
-              className={`nav-tab ${mode === "original" ? "active" : ""}`}
+              className={`nle-tab-btn ${mode === "original" ? "active" : ""}`}
               onClick={() => setMode("original")}
-              style={{ padding: "0.38rem 0.72rem", fontSize: "0.78rem" }}
             >
-              {mode === "original" && (
-                <motion.span
-                  layoutId="monitor-mode-pill"
-                  className="nav-tab-indicator"
-                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                />
-              )}
-              <Film size={13} />
-              <span>原片上下文</span>
+              原片上下文
             </button>
           </div>
         </div>
 
-        {/* 主播放器 + 时间码 HUD + 切段激光扫屏线 */}
-        <div className="monitor-video-wrap">
-          <div className="monitor-hud">
-            <span className="monitor-hud-dot" />
+        <div className="nle-video-stage">
+          <div className="nle-tc-overlay">
+            <span className="rec-dot" aria-hidden="true" />
             <span>{formatTimecode(globalTime)}</span>
+            <span style={{ color: "var(--ink-muted)" }}>
+              {mode === "excerpt" ? "CLIP" : "FULL"}
+            </span>
           </div>
-          {showScanline && <div key={scanAnimKey} className="video-scanline" />}
           <video
             key={`${activeClip.key}-${mode}`}
             ref={videoRef}
@@ -200,75 +146,73 @@ export function VideoMonitor({
             controls
             playsInline
             preload="metadata"
-            className="monitor-video"
+            className="nle-video-el"
             onLoadedMetadata={handleLoadedMetadata}
             onTimeUpdate={handleTimeUpdate}
           />
         </div>
 
-        {/* 操作栏 */}
-        <div className="monitor-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onPrev}
-            disabled={activeIndex <= 0}
-          >
-            <ChevronLeft size={16} />
-            上一段
-          </button>
+        <div className="nle-transport-bar">
+          <div style={{ display: "inline-flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <ActionLink
+              variant="outline"
+              disabled={activeIndex <= 0}
+              onClick={onPrev}
+            >
+              <ChevronLeft size={14} />
+              上一段
+            </ActionLink>
+            <ActionLink
+              variant="outline"
+              disabled={activeIndex >= totalCount - 1}
+              onClick={onNext}
+            >
+              下一段
+              <ChevronRight size={14} />
+            </ActionLink>
+            <ActionLink
+              variant="outline"
+              onClick={() => setLightboxOpen(true)}
+            >
+              <Maximize2 size={13} />
+              代表帧大图
+            </ActionLink>
+          </div>
 
-          <LightBeamButton href={activeClip.download_url} download fullWidth>
-            <Download size={15} />
+          <ActionLink
+            variant="solid"
+            href={activeClip.download_url}
+            download
+          >
+            <Download size={14} />
             导出精确 MP4
-          </LightBeamButton>
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setLightboxOpen(true)}
-          >
-            <Maximize2 size={15} />
-            代表帧检测大图
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onNext}
-            disabled={activeIndex >= totalCount - 1}
-          >
-            下一段
-            <ChevronRight size={16} />
-          </button>
+          </ActionLink>
         </div>
 
-        {/* 4 格单行元信息 */}
-        <div className="meta-grid">
-          <div className="meta-cell">
-            <div className="meta-cell-label">时间区间</div>
-            <div className="meta-cell-val">
-              {formatTimecode(activeClip.start)}–{formatTimecode(activeClip.end)}
+        <div className="nle-spec-strip">
+          <div className="nle-spec-cell">
+            <div className="nle-spec-label">时间区间</div>
+            <div className="nle-spec-val">
+              {formatTimecode(activeClip.start)} — {formatTimecode(activeClip.end)}
             </div>
           </div>
-          <div className="meta-cell">
-            <div className="meta-cell-label">持续时长</div>
-            <div className="meta-cell-val">{formatDuration(activeClip.duration)}</div>
+          <div className="nle-spec-cell">
+            <div className="nle-spec-label">持续时长</div>
+            <div className="nle-spec-val">{formatDuration(activeClip.duration)}</div>
           </div>
-          <div className="meta-cell">
-            <div className="meta-cell-label">峰值时刻</div>
-            <div className="meta-cell-val">{formatTimecode(activeClip.peak)}</div>
+          <div className="nle-spec-cell">
+            <div className="nle-spec-label">峰值时刻</div>
+            <div className="nle-spec-val">{formatTimecode(activeClip.peak)}</div>
           </div>
-          <div className="meta-cell">
-            <div className="meta-cell-label">峰值置信度</div>
-            <div className="meta-cell-val">{activeClip.score.toFixed(2)}</div>
-            <div className="conf-track">
-              <div className="conf-fill" style={{ width: `${scorePct}%` }} />
+          <div className="nle-spec-cell">
+            <div className="nle-spec-label">置信度</div>
+            <div className="nle-spec-val">{activeClip.score.toFixed(2)}</div>
+            <div className="nle-meter-track">
+              <div className="nle-meter-fill" style={{ width: `${scorePct}%` }} />
             </div>
           </div>
         </div>
 
-        {/* 交互式双轨时间轴 */}
         <InteractiveTimeline
           duration={timeline?.duration ?? activeClip.video_duration ?? activeClip.end}
           clips={timeline?.clips ?? [activeClip]}
@@ -276,9 +220,8 @@ export function VideoMonitor({
           currentTimeSec={globalTime}
           onSelectClip={onSelectFromTimeline}
         />
-      </motion.div>
+      </div>
 
-      {/* 代表帧检测框高清灯箱弹窗 */}
       <AnimatePresence>
         {lightboxOpen && (
           <motion.div
@@ -289,11 +232,11 @@ export function VideoMonitor({
             onClick={() => setLightboxOpen(false)}
           >
             <motion.div
-              className="glass-panel lightbox-card"
-              initial={{ opacity: 0, scale: 0.94, y: 14 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 10 }}
-              transition={{ duration: 0.22 }}
+              className="lightbox-frame"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.2 }}
               onClick={(e) => e.stopPropagation()}
             >
               <div
@@ -301,43 +244,39 @@ export function VideoMonitor({
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  marginBottom: "0.75rem",
+                  padding: "0.75rem 1rem",
+                  borderBottom: "1px solid var(--rule-hairline)",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <strong>代表帧预览</strong>
-                  <span
-                    className={`badge ${
-                      activeClip.label === "person" ? "badge-person" : "badge-car"
-                    }`}
-                  >
-                    {activeClip.label_zh}
-                  </span>
-                  <span className="mono-tc">
-                    峰值 {formatTimecode(activeClip.peak)} · 置信度{" "}
-                    {activeClip.score.toFixed(2)}
+                <div className="mono" style={{ display: "flex", alignItems: "center", gap: "0.75rem", fontSize: "0.78rem" }}>
+                  <span style={{ color: "var(--ink-primary)", fontWeight: 600 }}>代表帧预览</span>
+                  <span style={{ color: "var(--accent-orange)" }}>{activeClip.label_zh}</span>
+                  <span style={{ color: "var(--ink-muted)" }}>
+                    峰值 {formatTimecode(activeClip.peak)} · {activeClip.score.toFixed(2)}
                   </span>
                 </div>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="action-outline"
+                  style={{ padding: "0.25rem 0.45rem" }}
                   onClick={() => setLightboxOpen(false)}
                   aria-label="关闭大图预览"
                 >
-                  <X size={18} />
+                  <X size={15} />
                 </button>
               </div>
-              <img
-                src={activeClip.thumb_url}
-                alt={`${activeClip.name} 代表帧`}
-                style={{
-                  width: "100%",
-                  maxHeight: "72vh",
-                  objectFit: "contain",
-                  borderRadius: "10px",
-                  background: "#020617",
-                }}
-              />
+              <div style={{ padding: "1rem", background: "#000" }}>
+                <img
+                  src={activeClip.thumb_url}
+                  alt={`${activeClip.name} 代表帧`}
+                  style={{
+                    width: "100%",
+                    maxHeight: "72vh",
+                    objectFit: "contain",
+                    display: "block",
+                  }}
+                />
+              </div>
             </motion.div>
           </motion.div>
         )}

@@ -1,7 +1,8 @@
-import { motion } from "framer-motion";
-import { Clapperboard, Film, Search } from "lucide-react";
+import { useState } from "react";
 import type { VideoItem } from "../api/types";
 import { formatDuration } from "../utils/format";
+import { ActionLink } from "./ActionLink";
+import { CursorPreview, type CursorPreviewData } from "./CursorPreview";
 
 interface MediaGridProps {
   videos: VideoItem[];
@@ -10,202 +11,204 @@ interface MediaGridProps {
   onOpenDetail: (videoId: string) => void;
 }
 
-function statusBadgeClass(status: string): string {
+function statusDotColor(status: string, isRunning: boolean): string {
+  if (isRunning) return "var(--accent-orange)";
   switch (status) {
     case "已索引":
-      return "badge-status-indexed";
+      return "var(--status-ok)";
     case "待更新":
-      return "badge-status-update";
+      return "var(--accent-orange)";
     case "失败":
-      return "badge-status-failed";
+      return "var(--accent-red)";
     default:
-      return "badge-status-pending";
+      return "var(--ink-dim)";
   }
 }
 
+/**
+ * 全宽电影杂志编目索引列表：零卡片网格，鼠标划过任意行跟随光标浮出封面预览图。
+ */
 export function MediaGrid({
   videos,
   runningVideoId,
   onJumpSearchVideo,
   onOpenDetail,
 }: MediaGridProps) {
+  const [preview, setPreview] = useState<CursorPreviewData | null>(null);
+  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 });
+
   return (
     <section>
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: "0.75rem",
+          alignItems: "baseline",
+          marginBottom: "1rem",
         }}
       >
-        <h3 style={{ margin: 0, fontSize: "1.02rem" }}>
-          🎞️ 媒体素材库（{videos.length}）
-        </h3>
+        <div>
+          <div className="chapter-index" style={{ marginBottom: "0.25rem" }}>
+            CATALOG
+          </div>
+          <h3 className="serif" style={{ margin: 0, fontSize: "1.45rem" }}>
+            素材编目列表
+          </h3>
+        </div>
+        <span className="mono" style={{ fontSize: "0.76rem", color: "var(--ink-muted)" }}>
+          {String(videos.length).padStart(2, "0")} ITEMS
+        </span>
       </div>
 
       {videos.length === 0 ? (
         <div
-          className="glass-panel"
           style={{
-            padding: "2rem",
+            border: "1px solid var(--rule-hairline)",
+            background: "var(--bg-surface)",
+            padding: "2.4rem 1.5rem",
             textAlign: "center",
-            color: "var(--text-muted)",
+            color: "var(--ink-muted)",
             fontSize: "0.88rem",
           }}
         >
-          暂无视频素材。请在上方拖入 MP4 视频或一键载入 KITTI 示例。
+          暂无视频素材，请在上方拖入 MP4 文件或载入示例素材。
         </div>
       ) : (
-        <div className="media-grid">
-          {videos.map((v, idx) => (
-            <motion.article
-              key={v.id}
-              className="glass-panel media-card"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: Math.min(idx * 0.04, 0.35) }}
-              whileHover={{ y: -3 }}
-            >
-              <div className="media-cover-wrap">
-                {v.cover_url ? (
-                  <img
-                    src={v.cover_url}
-                    alt={`${v.name} 封面`}
-                    className="media-cover-img"
-                    loading="lazy"
-                  />
-                ) : (
+        <div
+          className="catalog-table"
+          onMouseLeave={() => setPreview(null)}
+        >
+          <div className="catalog-head">
+            <span>NO.</span>
+            <span>素材名称</span>
+            <span>状态</span>
+            <span>时长</span>
+            <span>检出统计</span>
+            <span style={{ textAlign: "right" }}>操作</span>
+          </div>
+
+          {videos.map((v, idx) => {
+            const isRunning = v.id === runningVideoId;
+            return (
+              <div
+                key={v.id}
+                className="catalog-row"
+                onMouseEnter={(e) => {
+                  setCursorPos({ x: e.clientX, y: e.clientY });
+                  if (v.cover_url) {
+                    setPreview({
+                      src: v.cover_url,
+                      title: v.name,
+                      meta:
+                        v.duration > 0
+                          ? `${formatDuration(v.duration)} · ${v.total_clips} 段`
+                          : v.status,
+                    });
+                  } else {
+                    setPreview(null);
+                  }
+                }}
+                onMouseMove={(e) => {
+                  setCursorPos({ x: e.clientX, y: e.clientY });
+                }}
+                onMouseLeave={() => setPreview(null)}
+              >
+                <span className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-dim)" }}>
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
+
+                <div style={{ minWidth: 0 }}>
                   <div
                     style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: "0.35rem",
-                      color: "var(--text-dim)",
-                      fontSize: "0.78rem",
+                      fontSize: "0.96rem",
+                      fontWeight: 500,
+                      color: "var(--ink-primary)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
                     }}
                   >
-                    <Film size={24} />
-                    <span>{v.name}</span>
+                    {v.name}
                   </div>
-                )}
-                <span
-                  className={`thumb-overlay-tl ${
-                    v.id === runningVideoId
-                      ? "person"
-                      : v.status === "已索引"
-                        ? "car"
-                        : ""
-                  }`}
-                >
-                  {v.id === runningVideoId ? "⚡ 正在扫描" : v.status}
-                </span>
-                <span className="thumb-overlay-tr">
+                  <div className="mono" style={{ fontSize: "0.7rem", color: "var(--ink-dim)", marginTop: "0.18rem" }}>
+                    #{v.id.slice(0, 8)}
+                    {v.hz !== null ? ` · ${v.hz} Hz · 容忍 ${v.misses}` : ""}
+                  </div>
+                  {v.error && (
+                    <div
+                      style={{
+                        marginTop: "0.3rem",
+                        fontSize: "0.75rem",
+                        color: "var(--accent-red)",
+                      }}
+                    >
+                      {v.error}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <span className="status-inline">
+                    <span
+                      className="status-dot"
+                      style={{ background: statusDotColor(v.status, isRunning) }}
+                    />
+                    <span style={{ color: isRunning ? "var(--accent-orange)" : undefined }}>
+                      {isRunning ? "分析中" : v.status}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="mono" style={{ fontSize: "0.82rem", color: "var(--ink-secondary)" }}>
                   {v.duration > 0 ? formatDuration(v.duration) : "--"}
-                </span>
-                {v.id === runningVideoId && <div className="video-scanline loop" />}
-              </div>
+                </div>
 
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                }}
-              >
-                <strong
-                  style={{
-                    fontSize: "0.92rem",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {v.name}
-                </strong>
-                <span className={`badge ${statusBadgeClass(v.status)}`}>
-                  {v.status}
-                </span>
-              </div>
+                <div className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-secondary)" }}>
+                  行人 <strong style={{ color: "var(--ink-primary)" }}>{v.person_count}</strong>
+                  <span style={{ color: "var(--ink-dim)", margin: "0 0.45rem" }}>/</span>
+                  汽车 <strong style={{ color: "var(--ink-primary)" }}>{v.car_count}</strong>
+                  <span style={{ color: "var(--ink-dim)", margin: "0 0.45rem" }}>·</span>
+                  共 {v.total_clips} 段
+                </div>
 
-              <div
-                style={{
-                  fontSize: "0.76rem",
-                  color: "var(--text-muted)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.4rem",
-                  flexWrap: "wrap",
-                }}
-              >
-                <span className="mono-tc" style={{ fontSize: "0.72rem" }}>
-                  #{v.id.slice(0, 8)}
-                </span>
-                <span>·</span>
-                <span>
-                  时长 {v.duration > 0 ? formatDuration(v.duration) : "--"}
-                </span>
-                <span>·</span>
-                <span>
-                  {v.hz !== null ? `${v.hz} Hz · 漏检 ${v.misses}` : "未配置采样"}
-                </span>
-              </div>
-
-              <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-                <span className="badge badge-person">行人 {v.person_count} 段</span>
-                <span className="badge badge-car">汽车 {v.car_count} 段</span>
-              </div>
-
-              {v.error && (
                 <div
                   style={{
-                    padding: "0.45rem 0.6rem",
-                    borderRadius: 8,
-                    background: "rgba(251, 113, 133, 0.14)",
-                    border: "1px solid rgba(251, 113, 133, 0.4)",
-                    color: "#FDA4AF",
-                    fontSize: "0.76rem",
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    alignItems: "center",
+                    gap: "1.1rem",
                   }}
                 >
-                  {v.error}
+                  {v.total_clips > 0 ? (
+                    <>
+                      <ActionLink
+                        variant="link"
+                        arrow="right"
+                        onClick={() => onOpenDetail(v.id)}
+                      >
+                        剖析
+                      </ActionLink>
+                      <ActionLink
+                        variant="link"
+                        arrow="up-right"
+                        onClick={() => onJumpSearchVideo(v.id)}
+                      >
+                        检索
+                      </ActionLink>
+                    </>
+                  ) : (
+                    <span className="mono" style={{ fontSize: "0.74rem", color: "var(--ink-dim)" }}>
+                      待索引
+                    </span>
+                  )}
                 </div>
-              )}
-
-              {v.total_clips > 0 && (
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "0.45rem",
-                    marginTop: "auto",
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: "0.45rem 0.6rem", fontSize: "0.8rem" }}
-                    onClick={() => onOpenDetail(v.id)}
-                  >
-                    <Clapperboard size={14} />
-                    深度剖析
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: "0.45rem 0.6rem", fontSize: "0.8rem" }}
-                    onClick={() => onJumpSearchVideo(v.id)}
-                  >
-                    <Search size={14} />
-                    检索片段
-                  </button>
-                </div>
-              )}
-            </motion.article>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
+
+      <CursorPreview preview={preview} x={cursorPos.x} y={cursorPos.y} />
     </section>
   );
 }

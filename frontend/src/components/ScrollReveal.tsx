@@ -10,12 +10,12 @@ interface ScrollRevealProps {
 }
 
 /**
- * 通用滚动渐显组件（支持 clip-path 遮罩展开揭幕）。
+ * 电影杂志风直角滚动渐显组件。
  */
 export function ScrollReveal({
   children,
   delay = 0,
-  y = 26,
+  y = 22,
   mask = false,
   className = "",
 }: ScrollRevealProps) {
@@ -24,17 +24,17 @@ export function ScrollReveal({
       className={className}
       initial={
         mask
-          ? { opacity: 0, y, clipPath: "inset(14% 0% 0% 0% round 14px)" }
+          ? { opacity: 0, y, clipPath: "inset(12% 0% 0% 0%)" }
           : { opacity: 0, y }
       }
       whileInView={
         mask
-          ? { opacity: 1, y: 0, clipPath: "inset(0% 0% 0% 0% round 0px)" }
+          ? { opacity: 1, y: 0, clipPath: "inset(0% 0% 0% 0%)" }
           : { opacity: 1, y: 0 }
       }
       viewport={{ once: true, amount: 0.12 }}
       transition={{
-        duration: 0.56,
+        duration: 0.54,
         delay,
         ease: [0.16, 1, 0.3, 1],
       }}

@@ -1,175 +1,14 @@
-/* 电影暗房关键帧动效库（融合 Jiro Build 精选动效） */
+/* 克制电影动效关键帧（零霓虹炫光、零廉价弹跳） */
 
-@property --beam-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-@keyframes beamBorderSpin {
-  from {
-    --beam-angle: 0deg;
-  }
-  to {
-    --beam-angle: 360deg;
-  }
-}
-
-@keyframes auroraDriftA {
-  0% {
-    transform: translate3d(-4%, -3%, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(6%, 5%, 0) scale(1.12);
-  }
-  100% {
-    transform: translate3d(-4%, -3%, 0) scale(1);
-  }
-}
-
-@keyframes auroraDriftB {
-  0% {
-    transform: translate3d(4%, 2%, 0) scale(1.06);
-  }
-  50% {
-    transform: translate3d(-6%, -4%, 0) scale(0.96);
-  }
-  100% {
-    transform: translate3d(4%, 2%, 0) scale(1.06);
-  }
-}
-
-@keyframes shimmerSweep {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(220%);
-  }
-}
-
-@keyframes pulseRing {
-  0% {
-    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55);
-  }
-  70% {
-    box-shadow: 0 0 0 7px rgba(56, 189, 248, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
-  }
-}
-
-@keyframes trackingPulse {
+@keyframes recBlink {
   0%, 100% {
     opacity: 1;
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.72);
-  }
-  55% {
-    opacity: 0.72;
-    box-shadow: 0 0 0 7px rgba(52, 211, 153, 0);
-  }
-}
-
-@keyframes videoScanSweep {
-  0% {
-    top: -14%;
-    opacity: 0;
-  }
-  12% {
-    opacity: 0.95;
-  }
-  88% {
-    opacity: 0.95;
-  }
-  100% {
-    top: 108%;
-    opacity: 0;
-  }
-}
-
-@keyframes waveformPulse {
-  0%, 100% {
-    transform: scaleY(0.68);
-    opacity: 0.72;
   }
   50% {
-    transform: scaleY(1.12);
-    opacity: 1;
+    opacity: 0.28;
   }
 }
 
-@keyframes gridPerspectiveFlow {
-  0% {
-    background-position: 0 0;
-  }
-  100% {
-    background-position: 0 48px;
-  }
-}
-
-@keyframes radarSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes eqBarBounce {
-  0%, 100% {
-    transform: scaleY(0.32);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-
-.anim-shimmer {
-  position: relative;
-  overflow: hidden;
-}
-
-.anim-shimmer::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
-  animation: shimmerSweep 2.1s infinite ease-in-out;
-  pointer-events: none;
-}
-
-.anim-radar {
-  animation: radarSpin 1.8s linear infinite;
-}
-
-.eq-bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 12px;
-}
-
-.eq-bar {
-  width: 2.5px;
-  height: 100%;
-  border-radius: 2px;
-  background: #38BDF8;
-  transform-origin: bottom;
-  animation: eqBarBounce 0.8s ease-in-out infinite;
-}
-
-.eq-bar:nth-child(2) {
-  animation-delay: 0.18s;
-}
-
-.eq-bar:nth-child(3) {
-  animation-delay: 0.36s;
-}
-
-/* 双轨无限无缝跑马灯 */
 @keyframes marqueeLeft {
   0% {
     transform: translate3d(0, 0, 0);
@@ -188,13 +27,66 @@
   }
 }
 
-@keyframes floatCue {
+@keyframes eqBarBounce {
   0%, 100% {
-    transform: translateY(0);
-    opacity: 0.7;
+    transform: scaleY(0.28);
   }
   50% {
-    transform: translateY(5px);
-    opacity: 1;
+    transform: scaleY(1);
   }
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes scanBeam {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.anim-spin {
+  animation: spinSlow 1.4s linear infinite;
+}
+
+.rec-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-red);
+  animation: recBlink 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+
+.eq-bar {
+  width: 2px;
+  height: 100%;
+  background: var(--accent-orange);
+  transform-origin: bottom;
+  animation: eqBarBounce 0.78s ease-in-out infinite;
+}
+
+.eq-bar:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.eq-bar:nth-child(3) {
+  animation-delay: 0.34s;
 }

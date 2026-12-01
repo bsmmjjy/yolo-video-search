@@ -12,24 +12,20 @@ interface InteractiveTimelineProps {
 }
 
 const TRACK_COLORS: Record<string, { bar: string; text: string; defaultTitle: string }> = {
-  person: { bar: "#10B981", text: "#6EE7B7", defaultTitle: "行人" },
-  car: { bar: "#38BDF8", text: "#7DD3FC", defaultTitle: "汽车" },
-  "person+car": { bar: "#A78BFA", text: "#C4B5FD", defaultTitle: "同框" },
+  person: { bar: "#D9A05B", text: "#D9A05B", defaultTitle: "行人" },
+  car: { bar: "#7D9BB2", text: "#9DB7CB", defaultTitle: "汽车" },
+  "person+car": { bar: "#E5322D", text: "#E86E6A", defaultTitle: "同框" },
 };
 
 const EXTRA_PALETTE = [
-  { bar: "#F59E0B", text: "#FCD34D" },
-  { bar: "#F472B6", text: "#F9A8D4" },
-  { bar: "#2DD4BF", text: "#5EEAD4" },
-  { bar: "#FB7185", text: "#FDA4AF" },
+  { bar: "#A68B6B", text: "#C2AA8D" },
+  { bar: "#7C9A7F", text: "#9DB8A0" },
+  { bar: "#B07C72", text: "#C99A91" },
+  { bar: "#8C82A6", text: "#ADA4C4" },
 ];
 
 /**
- * 真正可交互的多轨物体命中时间轴（兼容行人/汽车/同框及 12 类 COCO 物体）：
- * 1. Playhead 跟随视频播放进度实时移动；
- * 2. 悬停色块弹出带代表帧缩略图与置信度的预览浮窗；
- * 3. 点击任意色块瞬间切换播放对应片段；
- * 4. 底部附带数据驱动的信号脉冲波形轨。
+ * 剪辑台风格多轨交互时间轴（低饱和电影轨色、钨丝橙播放指针、悬停预览帧）。
  */
 export function InteractiveTimeline({
   duration,
@@ -91,7 +87,7 @@ export function InteractiveTimeline({
   const playheadPct = clamp((currentTimeSec / safeDuration) * 100, 0, 100);
 
   const waveBars = useMemo(() => {
-    const count = 48;
+    const count = 56;
     const slotDuration = safeDuration / count;
     return Array.from({ length: count }, (_, idx) => {
       const slotStart = idx * slotDuration;
@@ -106,30 +102,24 @@ export function InteractiveTimeline({
       }
       const active = hitCount > 0;
       const heightPct = active
-        ? clamp(Math.round(32 + maxScore * 45 + (hitCount - 1) * 16), 28, 100)
-        : 18;
-      return {
-        idx,
-        active,
-        heightPct,
-        delaySec: ((idx % 9) * 0.16).toFixed(2),
-      };
+        ? clamp(Math.round(30 + maxScore * 48 + (hitCount - 1) * 15), 28, 100)
+        : 16;
+      return { idx, active, heightPct };
     });
   }, [clips, safeDuration]);
 
   return (
-    <div className="timeline-card">
-      <div className="timeline-head">
-        <span>时间轴</span>
-        <span className="mono-tc">总时长 {formatTimecode(safeDuration)}</span>
+    <div className="nle-timeline">
+      <div className="nle-timeline-head">
+        <span>TIMELINE · TC {formatTimecode(currentTimeSec)}</span>
+        <span>DURATION {formatTimecode(safeDuration)}</span>
       </div>
 
-      {/* 时间刻度标尺 */}
-      <div className="timeline-ruler">
+      <div className="nle-ruler">
         {ticks.map((t) => (
           <span
             key={t.label + t.pct}
-            className={`timeline-tick ${t.cls}`}
+            className={`nle-tick ${t.cls}`}
             style={{ left: `${t.pct}%` }}
           >
             {t.label}
@@ -137,53 +127,38 @@ export function InteractiveTimeline({
         ))}
       </div>
 
-      {/* 悬停缩略图预览浮窗 */}
       <AnimatePresence>
         {hovered && (
           <motion.div
             key={hovered.clip.key}
-            className="timeline-hover-card"
+            className="nle-hover-preview"
             style={{ left: `${clamp(hovered.centerPct, 16, 84)}%` }}
-            initial={{ opacity: 0, y: 8, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.95 }}
-            transition={{ duration: 0.16 }}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            transition={{ duration: 0.14 }}
           >
             <img
               src={hovered.clip.thumb_url}
-              alt={`${hovered.clip.label_zh} 代表帧`}
-              className="timeline-hover-thumb"
+              alt={`${hovered.clip.label_zh} 预览帧`}
             />
             <div
+              className="mono"
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center",
-                gap: "0.35rem",
-                marginBottom: "0.28rem",
+                fontSize: "0.7rem",
+                marginBottom: "0.18rem",
               }}
             >
-              <span
-                className={`badge ${
-                  hovered.clip.label === "person" ? "badge-person" : "badge-car"
-                }`}
-              >
+              <span style={{ color: "var(--accent-orange)" }}>
                 {hovered.clip.label_zh}
               </span>
-              {hovered.clip.is_short && (
-                <span className="badge badge-short">⚡ 短镜头</span>
-              )}
-              <span className="mono-tc" style={{ fontSize: "0.7rem" }}>
+              <span style={{ color: "var(--ink-primary)" }}>
                 {hovered.clip.score.toFixed(2)}
               </span>
             </div>
-            <div
-              style={{
-                fontSize: "0.72rem",
-                color: "var(--text-secondary)",
-                fontFamily: "var(--font-mono)",
-              }}
-            >
+            <div className="mono" style={{ fontSize: "0.68rem", color: "var(--ink-muted)" }}>
               {formatTimecode(hovered.clip.start)}–{formatTimecode(hovered.clip.end)} ·{" "}
               {formatDuration(hovered.clip.duration)}
             </div>
@@ -191,21 +166,17 @@ export function InteractiveTimeline({
         )}
       </AnimatePresence>
 
-      {/* 多轨区域 + 横跨所有物体轨的精准 Playhead 层 */}
-      <div className="timeline-tracks-wrap">
-        <div className="timeline-tracks-inner" style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: "6px" }}>
           {tracks.map((track) => {
             const trackClips = clips.filter((c) => c.label === track.key);
             return (
-              <div key={track.key} className="timeline-track-row">
-                <span
-                  className="timeline-track-label"
-                  style={{ color: track.textColor }}
-                >
+              <div key={track.key} className="nle-track-row">
+                <span className="nle-track-name" style={{ color: track.textColor }}>
                   {track.title}
                 </span>
 
-                <div className="timeline-track-lane">
+                <div className="nle-track-lane">
                   {trackClips.map((clip) => {
                     const leftPct = clamp((clip.start / safeDuration) * 100, 0, 99.2);
                     const rawWidthPct = ((clip.end - clip.start) / safeDuration) * 100;
@@ -224,12 +195,12 @@ export function InteractiveTimeline({
                         key={clip.key}
                         role="button"
                         tabIndex={0}
-                        className={`timeline-seg ${isActive ? "active" : ""}`}
+                        className={`nle-track-seg ${isActive ? "active" : ""}`}
                         style={{
                           left: `${leftPct}%`,
                           width: `${widthPct}%`,
                           background: track.color,
-                          opacity: isActive ? 1 : 0.78,
+                          opacity: isActive ? 1 : 0.72,
                         }}
                         aria-label={`播放 ${clip.label_zh} ${formatTimecode(clip.start)} 到 ${formatTimecode(clip.end)}`}
                         onMouseEnter={() =>
@@ -248,7 +219,7 @@ export function InteractiveTimeline({
                         }}
                       >
                         <span
-                          className="timeline-peak-dot"
+                          className="nle-peak-tick"
                           style={{ left: `${peakRelPct}%` }}
                         />
                       </div>
@@ -259,90 +230,56 @@ export function InteractiveTimeline({
             );
           })}
 
-          {/* 贯穿全部物体轨道的 Playhead 覆盖层 */}
           <div
             style={{
               position: "absolute",
               top: 0,
               bottom: 0,
-              left: 58,
+              left: 60,
               right: 0,
               pointerEvents: "none",
             }}
           >
-            <div
-              className="timeline-playhead"
-              style={{ left: `${playheadPct}%` }}
-            >
-              <span className="timeline-playhead-trail" />
-            </div>
+            <div className="nle-playhead" style={{ left: `${playheadPct}%` }} />
           </div>
         </div>
 
-        {/* 信号活动波形轨 */}
-        <div className="timeline-track-row">
-          <span
-            className="timeline-track-label"
-            style={{ color: "var(--text-dim)", fontSize: "0.7rem" }}
-          >
-            信号波
+        <div className="nle-track-row">
+          <span className="nle-track-name" style={{ color: "var(--ink-dim)", fontSize: "0.68rem" }}>
+            密度
           </span>
-          <div className="timeline-wave-lane" aria-hidden="true">
+          <div className="nle-wave-lane" aria-hidden="true">
             {waveBars.map((bar) => (
               <span
                 key={bar.idx}
-                className={`timeline-wave-bar ${bar.active ? "" : "idle"}`}
-                style={{
-                  height: `${bar.heightPct}%`,
-                  animationDelay: bar.active ? `${bar.delaySec}s` : undefined,
-                }}
+                className={`nle-wave-bar ${bar.active ? "" : "idle"}`}
+                style={{ height: `${bar.heightPct}%` }}
               />
             ))}
           </div>
         </div>
       </div>
 
-      <div className="timeline-legend">
+      <div
+        className="mono"
+        style={{
+          marginTop: "0.7rem",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "1rem",
+          fontSize: "0.68rem",
+          color: "var(--ink-muted)",
+        }}
+      >
         {tracks.map((tr) => (
-          <span key={tr.key}>
-            <i
-              style={{
-                display: "inline-block",
-                width: 9,
-                height: 9,
-                borderRadius: 99,
-                background: tr.color,
-                marginRight: 5,
-              }}
-            />
+          <span key={tr.key} style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+            <i style={{ display: "inline-block", width: 8, height: 8, background: tr.color }} />
             {tr.title}
           </span>
         ))}
-        <span>
-          <i
-            style={{
-              display: "inline-block",
-              width: 9,
-              height: 9,
-              borderRadius: 99,
-              background: "#FFFFFF",
-              marginRight: 5,
-            }}
-          />
-          代表帧峰值
-        </span>
-        <span>
-          <i
-            style={{
-              display: "inline-block",
-              width: 9,
-              height: 9,
-              borderRadius: 99,
-              background: "#F59E0B",
-              marginRight: 5,
-            }}
-          />
-          Playhead ({formatTimecode(currentTimeSec)})
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+          <i style={{ display: "inline-block", width: 2, height: 9, background: "var(--ink-primary)" }} />
+          峰值帧
         </span>
       </div>
     </div>

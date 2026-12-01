@@ -1,8 +1,8 @@
-import { FolderKanban, Play } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import type { ClipItem, LibrarySummary } from "../api/types";
+import { ActionLink } from "../components/ActionLink";
 import { ClipMarquee } from "../components/ClipMarquee";
 import { StickyHorizontalReel } from "../components/HorizontalFilmstrip";
-import { LightBeamButton } from "../components/LightBeamButton";
 import { ParallaxHero } from "../components/ParallaxHero";
 import { ScrollReveal } from "../components/ScrollReveal";
 import { ScrollStorySection } from "../components/ScrollStorySection";
@@ -15,6 +15,9 @@ interface HomeShowcaseViewProps {
   onSelectClip: (clip: ClipItem) => void;
 }
 
+/**
+ * 首页 `/`：全屏电影海报首屏 → 无框连续画格带 → 杂志编号流程 → 接触印相分镜画廊 → 超大衬线入口。
+ */
 export function HomeShowcaseView({
   summary,
   featuredClips,
@@ -25,7 +28,7 @@ export function HomeShowcaseView({
   const heroClip = featuredClips[0] ?? null;
 
   return (
-    <div className="home-showcase">
+    <div>
       <ParallaxHero
         summary={summary}
         heroClip={heroClip}
@@ -42,35 +45,52 @@ export function HomeShowcaseView({
         />
       </ScrollReveal>
 
-      <ScrollReveal>
-        <ScrollStorySection
-          sampleClip={heroClip}
-          onGoWorkbench={onEnterWorkbench}
-        />
-      </ScrollReveal>
+      <ScrollStorySection
+        sampleClip={heroClip}
+        onGoWorkbench={onEnterWorkbench}
+      />
 
       <StickyHorizontalReel
         clips={featuredClips}
         onSelectClip={onSelectClip}
       />
 
-      <ScrollReveal mask>
-        <section className="glass-panel home-closing-cta">
-          <h2>开始整理你的视频素材</h2>
-          <p>进入检索工作台浏览已整理片段，或打开素材资产导入新视频。</p>
-          <div style={{ display: "flex", justifyContent: "center", gap: "0.85rem", flexWrap: "wrap" }}>
-            <LightBeamButton onClick={onEnterWorkbench}>
-              <Play size={15} />
-              进入检索工作台
-            </LightBeamButton>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onEnterLibrary}
+      <ScrollReveal>
+        <section className="closing-monument">
+          <div className="page-wrap">
+            <div className="chapter-index" style={{ marginBottom: "1.1rem" }}>
+              04 / NEXT STEP
+            </div>
+
+            <div>
+              <button
+                type="button"
+                className="closing-giant-link"
+                onClick={onEnterWorkbench}
+              >
+                <span>进入检索工作台</span>
+                <span className="closing-arrow" aria-hidden="true">
+                  <ArrowUpRight size={44} strokeWidth={1.6} />
+                </span>
+              </button>
+            </div>
+
+            <div
+              style={{
+                marginTop: "1.8rem",
+                display: "flex",
+                alignItems: "center",
+                gap: "2rem",
+                flexWrap: "wrap",
+              }}
             >
-              <FolderKanban size={15} />
-              打开素材资产
-            </button>
+              <ActionLink variant="link" arrow="up-right" onClick={onEnterLibrary}>
+                打开素材库 ({summary.total_videos} 条视频)
+              </ActionLink>
+              <span className="mono" style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
+                已索引 {summary.total_clips} 段可导出片段
+              </span>
+            </div>
           </div>
         </section>
       </ScrollReveal>

@@ -1,5 +1,3 @@
-import { motion } from "framer-motion";
-import { FolderKanban, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { fetchClips, fetchVideoTimeline } from "../api/client";
 import type {
@@ -10,6 +8,7 @@ import type {
   TimelineResponse,
   VideoItem,
 } from "../api/types";
+import { ActionLink } from "../components/ActionLink";
 import { ClipCardStream } from "../components/ClipCardStream";
 import { FilterBar } from "../components/FilterBar";
 import { VideoMonitor } from "../components/VideoMonitor";
@@ -26,6 +25,9 @@ interface SearchWorkbenchProps {
   onQuickLoadDemo: () => Promise<void>;
 }
 
+/**
+ * 剪辑检索工作台 `/workbench`：单行细线工具条 + 左栏行式片段列表 + 右栏黑框监视器。
+ */
 export function SearchWorkbench({
   summary,
   videos,
@@ -56,7 +58,6 @@ export function SearchWorkbench({
     }
   }, [initialClipKey, onConsumeInitialClipKey]);
 
-  // 拉取筛选后的命中片段列表
   useEffect(() => {
     if (summary.indexed_videos === 0 && summary.total_clips === 0) return;
     let cancelled = false;
@@ -74,7 +75,6 @@ export function SearchWorkbench({
     };
   }, [query, summary.indexed_videos, summary.total_clips]);
 
-  // 自动保持选中有效片段
   const activeIndex = useMemo(() => {
     if (!clipsRes.items.length) return -1;
     const found = clipsRes.items.findIndex((c) => c.key === activeKey);
@@ -90,7 +90,6 @@ export function SearchWorkbench({
     }
   }, [activeClip, activeKey]);
 
-  // 根据当前播放片段拉取整段视频的双轨时间轴数据
   useEffect(() => {
     if (!activeClip) {
       setTimeline(null);
@@ -105,54 +104,50 @@ export function SearchWorkbench({
     };
   }, [activeClip?.id]);
 
-  // 空状态引导
   if (summary.indexed_videos === 0 && summary.total_clips === 0) {
     return (
-      <motion.section
-        className="glass-panel"
-        style={{
-          padding: "2.6rem 1.8rem",
-          textAlign: "center",
-          maxWidth: 680,
-          margin: "1.6rem auto",
-        }}
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
-        <h2 style={{ margin: "0 0 0.55rem", fontSize: "1.3rem" }}>
-          {summary.total_videos === 0
-            ? "🎬 欢迎来到 ClipPulse 视频检索工作台"
-            : "⚙️ 素材已入库，尚未建立物体索引"}
-        </h2>
-        <p
+      <div className="page-wrap" style={{ paddingTop: "3.5rem", paddingBottom: "4rem" }}>
+        <section
           style={{
-            margin: "0 auto 1.35rem",
-            color: "var(--text-muted)",
-            fontSize: "0.9rem",
-            lineHeight: 1.65,
+            border: "1px solid var(--rule-hairline)",
+            background: "var(--bg-surface)",
+            padding: "2.6rem 2.2rem",
+            maxWidth: 680,
+            margin: "0 auto",
           }}
         >
-          {summary.total_videos === 0
-            ? "当前素材库为空。前往素材资产导入视频或载入示例后，即可在此检索与预览片段。"
-            : `当前有 ${summary.total_videos} 条素材等待分析，前往素材资产完成分析后即可在此检索。`}
-        </p>
-        <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-          {summary.total_videos === 0 && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void onQuickLoadDemo()}
-            >
-              <Sparkles size={16} />
-              一键载入 KITTI 示例并去建索引
-            </button>
-          )}
-          <button type="button" className="btn btn-secondary" onClick={onGoLibrary}>
-            <FolderKanban size={16} />
-            前往素材库与索引
-          </button>
-        </div>
-      </motion.section>
+          <div className="chapter-index" style={{ marginBottom: "0.65rem" }}>
+            WORKBENCH / EMPTY
+          </div>
+          <h2 className="chapter-heading" style={{ fontSize: "1.65rem", marginBottom: "0.75rem" }}>
+            {summary.total_videos === 0
+              ? "尚未导入视频素材"
+              : "素材已入库，尚未建立片段索引"}
+          </h2>
+          <p
+            style={{
+              margin: "0 0 1.6rem",
+              color: "var(--ink-secondary)",
+              fontSize: "0.92rem",
+              lineHeight: 1.72,
+            }}
+          >
+            {summary.total_videos === 0
+              ? "前往素材库导入本地视频，或直接载入示例素材并建立索引，即可在此预览时间轴与导出片段。"
+              : `当前有 ${summary.total_videos} 条素材等待分析，前往素材库完成索引后即可立即检索。`}
+          </p>
+          <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "center" }}>
+            {summary.total_videos === 0 && (
+              <ActionLink variant="solid" arrow="right" onClick={() => void onQuickLoadDemo()}>
+                载入示例素材
+              </ActionLink>
+            )}
+            <ActionLink variant="link" arrow="up-right" onClick={onGoLibrary}>
+              前往素材库
+            </ActionLink>
+          </div>
+        </section>
+      </div>
     );
   }
 
@@ -172,26 +167,49 @@ export function SearchWorkbench({
       />
 
       {!clipsRes.valid ? (
-        <div className="glass-panel" style={{ padding: "1.4rem", textAlign: "center" }}>
-          <p style={{ margin: "0 0 0.85rem", color: "#FCD34D" }}>
-            暂不支持该类别关键词，请输入 <strong>全部</strong>、<strong>行人</strong>（person）或{" "}
-            <strong>汽车</strong>（car）。
-          </p>
-          <button type="button" className="btn btn-secondary" onClick={onResetQuery}>
-            恢复显示全部片段
-          </button>
+        <div className="page-wrap" style={{ paddingTop: "2.4rem", paddingBottom: "3rem" }}>
+          <div
+            style={{
+              border: "1px solid var(--rule-hairline)",
+              background: "var(--bg-surface)",
+              padding: "1.8rem",
+              textAlign: "center",
+            }}
+          >
+            <p style={{ margin: "0 0 1rem", color: "var(--ink-secondary)", fontSize: "0.9rem" }}>
+              暂未识别该目标关键词，可尝试输入「全部」「行人」「汽车」等常见类别。
+            </p>
+            <ActionLink variant="outline" onClick={onResetQuery}>
+              恢复显示全部片段
+            </ActionLink>
+          </div>
         </div>
       ) : clipsRes.items.length === 0 && !loading ? (
-        <div className="glass-panel" style={{ padding: "1.6rem", textAlign: "center" }}>
-          <p style={{ margin: "0 0 0.9rem", color: "var(--text-muted)" }}>
-            当前筛选条件下暂无命中片段，可尝试调低最低置信度或重置筛选。
-          </p>
-          <button type="button" className="btn btn-primary" onClick={onResetQuery}>
-            重置全部筛选条件
-          </button>
+        <div className="page-wrap" style={{ paddingTop: "2.4rem", paddingBottom: "3rem" }}>
+          <div
+            style={{
+              border: "1px solid var(--rule-hairline)",
+              background: "var(--bg-surface)",
+              padding: "1.8rem",
+              textAlign: "center",
+            }}
+          >
+            <p style={{ margin: "0 0 1rem", color: "var(--ink-secondary)", fontSize: "0.9rem" }}>
+              当前筛选条件下暂无命中片段，可调低阈值或重置筛选条件。
+            </p>
+            <ActionLink variant="solid" onClick={onResetQuery}>
+              重置全部筛选
+            </ActionLink>
+          </div>
         </div>
       ) : activeClip ? (
-        <div className="workbench-split">
+        <div className="nle-workspace">
+          <ClipCardStream
+            clips={clipsRes.items}
+            activeKey={activeClip.key}
+            onSelect={(clip) => setActiveKey(clip.key)}
+          />
+
           <VideoMonitor
             activeClip={activeClip}
             activeIndex={activeIndex}
@@ -210,17 +228,10 @@ export function SearchWorkbench({
               if (matched) {
                 setActiveKey(matched.key);
               } else {
-                // 若时间轴上点击了不在当前筛选里的另一类别/片段，自动切回全部并定位该片段
                 onChangeQuery({ q: "全部", minScore: 0.25, shot: "all" });
                 setActiveKey(clip.key);
               }
             }}
-          />
-
-          <ClipCardStream
-            clips={clipsRes.items}
-            activeKey={activeClip.key}
-            onSelect={(clip) => setActiveKey(clip.key)}
           />
         </div>
       ) : null}

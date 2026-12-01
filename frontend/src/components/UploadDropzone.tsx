@@ -1,7 +1,6 @@
-import { motion } from "framer-motion";
-import { FileVideo, Loader2, Sparkles, Trash2, UploadCloud } from "lucide-react";
+import { FileVideo, Loader2, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { LightBeamButton } from "./LightBeamButton";
+import { ActionLink } from "./ActionLink";
 
 interface UploadDropzoneProps {
   busy: boolean;
@@ -9,6 +8,9 @@ interface UploadDropzoneProps {
   onLoadDemo: () => Promise<void>;
 }
 
+/**
+ * 细线控制台左栏：本地视频拖入上传 + 载入示例素材。
+ */
 export function UploadDropzone({
   busy,
   onUpload,
@@ -45,16 +47,15 @@ export function UploadDropzone({
   };
 
   return (
-    <motion.div
-      className="glass-panel"
-      style={{ padding: "1.1rem" }}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.34 }}
-    >
-      <div style={{ marginBottom: "0.75rem" }}>
-        <h3 style={{ margin: 0, fontSize: "1.02rem" }}>导入素材</h3>
-        <p style={{ margin: "0.28rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+    <div className="library-console-pane">
+      <div style={{ marginBottom: "1rem" }}>
+        <div className="chapter-index" style={{ marginBottom: "0.3rem" }}>
+          INGEST
+        </div>
+        <h3 className="serif" style={{ margin: 0, fontSize: "1.2rem" }}>
+          导入视频素材
+        </h3>
+        <p style={{ margin: "0.3rem 0 0", fontSize: "0.82rem", color: "var(--ink-muted)" }}>
           选择或拖入本地 MP4 视频，也可直接载入示例素材。
         </p>
       </div>
@@ -62,7 +63,7 @@ export function UploadDropzone({
       <div
         role="button"
         tabIndex={0}
-        className={`dropzone-area ${dragging ? "dragging" : ""}`}
+        className={`dropzone-flat ${dragging ? "dragging" : ""}`}
         onClick={() => inputRef.current?.click()}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -92,26 +93,25 @@ export function UploadDropzone({
             e.target.value = "";
           }}
         />
-        <UploadCloud
-          size={28}
-          color={dragging ? "#38BDF8" : "#94A3B8"}
-          style={{ marginBottom: "0.35rem" }}
+        <Upload
+          size={20}
+          color={dragging ? "var(--accent-orange)" : "var(--ink-muted)"}
+          style={{ marginBottom: "0.45rem" }}
         />
-        <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>
-          点击或拖拽 MP4 文件到此处
+        <div style={{ fontSize: "0.88rem", color: "var(--ink-primary)", fontWeight: 500 }}>
+          点击或拖拽 MP4 文件至此区域
         </div>
-        <div style={{ fontSize: "0.75rem", color: "var(--text-dim)", marginTop: "0.2rem" }}>
-          重复文件将自动跳过
+        <div className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-dim)", marginTop: "0.25rem" }}>
+          重复素材将自动跳过
         </div>
       </div>
 
       {selectedFiles.length > 0 && (
         <div
           style={{
-            marginTop: "0.65rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "0.35rem",
+            marginTop: "0.75rem",
+            border: "1px solid var(--rule-hairline)",
+            background: "var(--bg-inset)",
             maxHeight: 120,
             overflowY: "auto",
           }}
@@ -123,21 +123,23 @@ export function UploadDropzone({
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                padding: "0.35rem 0.6rem",
-                borderRadius: 8,
-                background: "var(--bg-inset)",
-                border: "1px solid var(--border-subtle)",
+                padding: "0.45rem 0.65rem",
+                borderBottom:
+                  idx < selectedFiles.length - 1
+                    ? "1px solid var(--rule-hairline)"
+                    : "none",
                 fontSize: "0.78rem",
               }}
             >
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                <FileVideo size={14} color="#38BDF8" />
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
+                <FileVideo size={13} color="var(--accent-orange)" />
                 {f.name}
               </span>
               <button
                 type="button"
-                className="btn btn-ghost"
-                style={{ padding: "0.15rem" }}
+                className="action-link"
+                style={{ padding: 0 }}
+                aria-label={`移除 ${f.name}`}
                 onClick={() =>
                   setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))
                 }
@@ -151,55 +153,32 @@ export function UploadDropzone({
 
       <div
         style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: "0.65rem",
-          marginTop: "0.8rem",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "1rem",
+          marginTop: "1.1rem",
         }}
       >
-        {selectedFiles.length > 0 ? (
-          <>
-            <LightBeamButton
-              fullWidth
-              disabled={busy}
-              onClick={() => void handleUploadClick()}
-            >
-              {busy ? <Loader2 size={15} className="anim-radar" /> : <UploadCloud size={15} />}
-              加入素材库 ({selectedFiles.length})
-            </LightBeamButton>
+        <ActionLink
+          variant={selectedFiles.length > 0 ? "solid" : "outline"}
+          disabled={busy || selectedFiles.length === 0}
+          onClick={() => void handleUploadClick()}
+        >
+          {busy && selectedFiles.length > 0 && <Loader2 size={14} className="anim-spin" />}
+          加入素材库{selectedFiles.length > 0 ? ` (${selectedFiles.length})` : ""}
+        </ActionLink>
 
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={busy}
-              onClick={() => void onLoadDemo()}
-            >
-              {busy ? <Loader2 size={15} className="anim-radar" /> : <Sparkles size={15} color="#38BDF8" />}
-              载入 KITTI 示例 (6 段)
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled
-            >
-              <UploadCloud size={15} />
-              加入素材库
-            </button>
-
-            <LightBeamButton
-              fullWidth
-              disabled={busy}
-              onClick={() => void onLoadDemo()}
-            >
-              {busy ? <Loader2 size={15} className="anim-radar" /> : <Sparkles size={15} color="#38BDF8" />}
-              载入 KITTI 示例 (6 段)
-            </LightBeamButton>
-          </>
-        )}
+        <ActionLink
+          variant={selectedFiles.length > 0 ? "link" : "solid"}
+          arrow="right"
+          disabled={busy}
+          onClick={() => void onLoadDemo()}
+        >
+          {busy && selectedFiles.length === 0 && <Loader2 size={14} className="anim-spin" />}
+          载入示例素材 (6 段)
+        </ActionLink>
       </div>
-    </motion.div>
+    </div>
   );
 }

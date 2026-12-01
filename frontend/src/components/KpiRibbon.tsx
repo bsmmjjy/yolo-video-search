@@ -1,5 +1,3 @@
-import { motion } from "framer-motion";
-import { Activity, CheckCircle2, Clock3, Film, Layers } from "lucide-react";
 import type { LibrarySummary } from "../api/types";
 import { useAnimatedNumber } from "../hooks/useAnimatedNumber";
 import { formatDuration } from "../utils/format";
@@ -8,6 +6,9 @@ interface KpiRibbonProps {
   summary: LibrarySummary;
 }
 
+/**
+ * 一行 5 列大号衬线数字 + 1px 细竖线统计带（零卡片）。
+ */
 export function KpiRibbon({ summary }: KpiRibbonProps) {
   const totalVideos = Math.round(useAnimatedNumber(summary.total_videos));
   const indexedVideos = Math.round(useAnimatedNumber(summary.indexed_videos));
@@ -17,62 +18,43 @@ export function KpiRibbon({ summary }: KpiRibbonProps) {
   const totalDuration = useAnimatedNumber(summary.total_duration);
   const totalClips = Math.round(useAnimatedNumber(summary.total_clips));
 
-  const cards = [
+  const units = [
     {
-      label: "素材总数",
-      value: String(totalVideos),
-      sub: "已导入 MP4",
-      icon: <Film size={14} color="#38BDF8" />,
+      label: "01 / 素材总数",
+      value: String(totalVideos).padStart(2, "0"),
+      sub: "本地视频文件",
     },
     {
-      label: "已就绪",
-      value: String(indexedVideos),
-      sub: "可参与检索",
-      icon: <CheckCircle2 size={14} color="#34D399" />,
+      label: "02 / 已就绪",
+      value: String(indexedVideos).padStart(2, "0"),
+      sub: "可参与片段检索",
     },
     {
-      label: "待处理",
-      value: String(waitVideos),
+      label: "03 / 待处理",
+      value: String(waitVideos).padStart(2, "0"),
       sub: summary.failed_videos > 0 ? `异常 ${summary.failed_videos} 条` : "队列空闲",
-      icon: <Activity size={14} color="#F59E0B" />,
     },
     {
-      label: "素材总时长",
+      label: "04 / 累计时长",
       value: formatDuration(totalDuration),
-      sub: "累计分析时长",
-      icon: <Clock3 size={14} color="#818CF8" />,
+      sub: "总片长统计",
     },
     {
-      label: "检出片段",
-      value: String(totalClips),
+      label: "05 / 检出片段",
+      value: String(totalClips).padStart(2, "0"),
       sub: `行人 ${summary.person_clips} · 汽车 ${summary.car_clips}`,
-      icon: <Layers size={14} color="#38BDF8" />,
     },
   ];
 
   return (
-    <div className="kpi-grid">
-      {cards.map((card, idx) => (
-        <motion.div
-          key={card.label}
-          className="glass-panel kpi-card"
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.36,
-            delay: idx * 0.055,
-            ease: [0.22, 1, 0.36, 1],
-          }}
-          whileHover={{ y: -2 }}
-        >
-          <div className="kpi-label">
-            <span>{card.label}</span>
-            {card.icon}
-          </div>
-          <div className="kpi-value">{card.value}</div>
-          <div className="kpi-sub">{card.sub}</div>
-        </motion.div>
+    <section className="kpi-strip" aria-label="素材库概览统计">
+      {units.map((u) => (
+        <div key={u.label} className="kpi-unit">
+          <div className="kpi-unit-label">{u.label}</div>
+          <div className="kpi-unit-num">{u.value}</div>
+          <div className="kpi-unit-sub">{u.sub}</div>
+        </div>
       ))}
-    </div>
+    </section>
   );
 }

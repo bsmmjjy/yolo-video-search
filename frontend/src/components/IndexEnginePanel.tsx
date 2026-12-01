@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Cpu, Loader2, Radar, Rocket, XCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import type { VideoItem } from "../api/types";
-import { LightBeamButton } from "./LightBeamButton";
+import { ActionLink } from "./ActionLink";
 
 export interface StreamProgressState {
   running: boolean;
@@ -26,6 +26,9 @@ interface IndexEnginePanelProps {
   onStartIndex: () => void;
 }
 
+/**
+ * 细线控制台右栏：采样密度设置与视频分析队列。
+ */
 export function IndexEnginePanel({
   videos,
   hz,
@@ -49,20 +52,16 @@ export function IndexEnginePanel({
       : 0;
 
   return (
-    <motion.div
-      className="glass-panel"
-      style={{ padding: "1.1rem" }}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.34, delay: 0.05 }}
-    >
-      <div style={{ marginBottom: "0.75rem" }}>
-        <h3 style={{ margin: 0, fontSize: "1.02rem", display: "flex", alignItems: "center", gap: "0.45rem" }}>
-          <Cpu size={17} color="#38BDF8" />
-          视频分析
+    <div className="library-console-pane">
+      <div style={{ marginBottom: "1rem" }}>
+        <div className="chapter-index" style={{ marginBottom: "0.3rem" }}>
+          ANALYSIS
+        </div>
+        <h3 className="serif" style={{ margin: 0, fontSize: "1.2rem" }}>
+          视频分析与编目
         </h3>
-        <p style={{ margin: "0.28rem 0 0", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-          按所选采样精度分析视频中的目标并生成片段索引。
+        <p style={{ margin: "0.3rem 0 0", fontSize: "0.82rem", color: "var(--ink-muted)" }}>
+          选择采样间隔与连贯度，自动定位画面中的目标并生成可检索片段。
         </p>
       </div>
 
@@ -70,28 +69,32 @@ export function IndexEnginePanel({
         style={{
           display: "grid",
           gridTemplateColumns: "1fr 1fr",
-          gap: "0.75rem",
-          marginBottom: "0.8rem",
+          gap: "0.85rem",
+          marginBottom: "1rem",
         }}
       >
-        <label className="control-group">
-          <span className="control-label">每秒常规采样帧数 (Hz)</span>
+        <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+          <span className="mono" style={{ fontSize: "0.7rem", color: "var(--ink-muted)" }}>
+            每秒采样帧数 (Hz)
+          </span>
           <select
-            className="studio-select"
+            className="nle-select"
             value={hz}
             disabled={streamState.running}
             onChange={(e) => onChangeHz(Number(e.target.value))}
           >
-            <option value={1}>1 Hz（极速）</option>
+            <option value={1}>1 Hz（轻量）</option>
             <option value={2}>2 Hz（推荐均衡）</option>
             <option value={5}>5 Hz（高密采样）</option>
           </select>
         </label>
 
-        <label className="control-group">
-          <span className="control-label">允许连续漏检采样点</span>
+        <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+          <span className="mono" style={{ fontSize: "0.7rem", color: "var(--ink-muted)" }}>
+            连续漏检容忍
+          </span>
           <select
-            className="studio-select"
+            className="nle-select"
             value={misses}
             disabled={streamState.running}
             onChange={(e) => onChangeMisses(Number(e.target.value))}
@@ -104,46 +107,48 @@ export function IndexEnginePanel({
 
       <div
         style={{
-          padding: "0.62rem 0.85rem",
-          borderRadius: 10,
+          padding: "0.65rem 0.85rem",
+          border: "1px solid var(--rule-hairline)",
           background: "var(--bg-inset)",
-          border: "1px solid var(--border-subtle)",
           fontSize: "0.8rem",
-          color: "var(--text-secondary)",
-          marginBottom: "0.8rem",
+          color: "var(--ink-secondary)",
+          marginBottom: "1rem",
         }}
       >
         {videos.length === 0 ? (
-          <span>请先在左侧导入 MP4 素材或载入 KITTI 示例。</span>
+          <span>请先在左侧导入 MP4 素材或载入示例。</span>
         ) : (
           <span>
-            当前参数（<span className="mono-tc">{hz} Hz</span> · 漏检容忍{" "}
-            <span className="mono-tc">{misses}</span>）下有{" "}
-            <strong style={{ color: queueCount > 0 ? "#38BDF8" : "#34D399" }}>
+            当前配置（<span className="mono">{hz} Hz</span> · 容忍{" "}
+            <span className="mono">{misses}</span>）下有{" "}
+            <strong
+              className="mono"
+              style={{
+                color: queueCount > 0 ? "var(--accent-orange)" : "var(--status-ok)",
+              }}
+            >
               {queueCount}
             </strong>{" "}
-            / {videos.length} 条素材需要分析或更新。
+            / {videos.length} 条素材待分析或更新。
           </span>
         )}
       </div>
 
-      <LightBeamButton
+      <ActionLink
+        variant="solid"
         fullWidth
         disabled={streamState.running || queueCount === 0}
         onClick={onStartIndex}
       >
         {streamState.running ? (
           <>
-            <Radar size={16} className="anim-radar" />
+            <Loader2 size={14} className="anim-spin" />
             正在分析 ({streamState.done}/{streamState.total})…
           </>
         ) : (
-          <>
-            <Rocket size={16} />
-            建立 / 更新索引
-          </>
+          "建立 / 更新索引"
         )}
-      </LightBeamButton>
+      </ActionLink>
 
       <AnimatePresence>
         {(streamState.running || streamState.items.length > 0) && (
@@ -151,76 +156,55 @@ export function IndexEnginePanel({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            style={{ overflow: "hidden", marginTop: "0.8rem" }}
+            style={{ overflow: "hidden", marginTop: "0.95rem" }}
           >
             <div
+              className="mono"
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                fontSize: "0.76rem",
-                color: "var(--text-muted)",
-                marginBottom: "0.32rem",
+                fontSize: "0.74rem",
+                color: "var(--ink-muted)",
+                marginBottom: "0.35rem",
               }}
             >
               <span>
                 {streamState.running
-                  ? `正在分析：${streamState.currentName || "准备中…"}`
-                  : "分析完成"}
+                  ? `SCANNING · ${streamState.currentName || "准备中…"}`
+                  : "INDEX COMPLETE"}
               </span>
-              <span className="mono-tc" style={{ fontSize: "0.72rem" }}>
-                {pct}%
-              </span>
+              <span style={{ color: "var(--accent-orange)" }}>{pct}%</span>
             </div>
 
-            <div className="conf-track" style={{ height: 7, marginBottom: "0.6rem" }}>
-              <div
-                className="conf-fill anim-shimmer"
-                style={{ width: `${pct}%` }}
-              />
+            <div className="nle-meter-track" style={{ height: 3, marginBottom: "0.7rem" }}>
+              <div className="nle-meter-fill" style={{ width: `${pct}%` }} />
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.35rem",
-              }}
-            >
-              {streamState.items.map((item) => (
-                <span
-                  key={item.id}
-                  className="mono-tc"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.3rem",
-                    fontSize: "0.72rem",
-                    borderColor:
-                      item.status === "done"
-                        ? "rgba(52,211,153,0.45)"
-                        : item.status === "running"
-                          ? "rgba(56,189,248,0.6)"
-                          : item.status === "error"
-                            ? "rgba(251,113,133,0.5)"
-                            : undefined,
-                  }}
-                >
-                  {item.status === "running" && (
-                    <Loader2 size={11} className="anim-radar" color="#38BDF8" />
-                  )}
-                  {item.status === "done" && (
-                    <CheckCircle2 size={11} color="#34D399" />
-                  )}
-                  {item.status === "error" && (
-                    <XCircle size={11} color="#FB7185" />
-                  )}
-                  {item.name}
-                </span>
-              ))}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.55rem 0.9rem" }}>
+              {streamState.items.map((item) => {
+                const dotColor =
+                  item.status === "done"
+                    ? "var(--status-ok)"
+                    : item.status === "running"
+                      ? "var(--accent-orange)"
+                      : item.status === "error"
+                        ? "var(--accent-red)"
+                        : "var(--ink-dim)";
+                return (
+                  <span
+                    key={item.id}
+                    className="status-inline mono"
+                    style={{ fontSize: "0.72rem" }}
+                  >
+                    <span className="status-dot" style={{ background: dotColor }} />
+                    {item.name}
+                  </span>
+                );
+              })}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

@@ -1,5 +1,4 @@
-import { motion } from "framer-motion";
-import { RotateCcw, Search } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import type {
   ClipsQueryParams,
   LibrarySummary,
@@ -21,6 +20,9 @@ interface FilterBarProps {
   onReset: () => void;
 }
 
+/**
+ * 剪辑工作台单行 NLE 细线工具条（零圆角、零胶囊、1px 底部分隔线）。
+ */
 export function FilterBar({
   summary,
   videos,
@@ -34,139 +36,146 @@ export function FilterBar({
   onReset,
 }: FilterBarProps) {
   const categories = [
-    { id: "all", q: "全部", label: `全部 (${summary.total_clips})`, active: isValidQuery && activeLabel === null },
-    { id: "person", q: "行人", label: `行人 (${summary.person_clips})`, active: activeLabel === "person" },
-    { id: "car", q: "汽车", label: `汽车 (${summary.car_clips})`, active: activeLabel === "car" },
+    {
+      id: "all",
+      q: "全部",
+      label: "全部",
+      count: summary.total_clips,
+      active: isValidQuery && activeLabel === null,
+    },
+    {
+      id: "person",
+      q: "行人",
+      label: "行人",
+      count: summary.person_clips,
+      active: activeLabel === "person",
+    },
+    {
+      id: "car",
+      q: "汽车",
+      label: "汽车",
+      count: summary.car_clips,
+      active: activeLabel === "car",
+    },
   ];
 
   return (
-    <motion.section
-      className="glass-panel filter-panel"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.34 }}
-    >
-      <div className="filter-top-row">
-        <div className="cat-pills" role="group" aria-label="快捷物体类别">
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              className={`cat-pill ${cat.active ? "active" : ""}`}
-              onClick={() => onChange({ q: cat.q })}
-            >
-              {cat.active && (
-                <motion.span
-                  layoutId="filter-cat-pill"
-                  className="cat-pill-bg"
-                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                />
-              )}
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="search-input-wrap">
-          <Search size={16} className="search-input-icon" />
-          <input
-            type="text"
-            className="studio-input with-icon"
-            value={query.q}
-            onChange={(e) => onChange({ q: e.target.value })}
-            placeholder="搜索目标类别，如 行人、汽车、自行车…"
-            aria-label="物体类别关键词"
-          />
-        </div>
+    <section className="nle-toolbar" aria-label="检索筛选栏">
+      <div className="nle-tabs" role="group" aria-label="快捷目标类别">
+        {categories.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className={`nle-tab-btn ${cat.active ? "active" : ""}`}
+            onClick={() => onChange({ q: cat.q })}
+          >
+            {cat.label}{" "}
+            <span className="mono" style={{ fontSize: "0.72rem", color: "var(--ink-dim)" }}>
+              {cat.count}
+            </span>
+          </button>
+        ))}
       </div>
 
-      <div className="filter-controls-row">
-        <label className="control-group">
-          <span className="control-label">来源视频</span>
-          <select
-            className="studio-select"
-            value={query.videoId}
-            onChange={(e) => onChange({ videoId: e.target.value })}
-          >
-            <option value="ALL">全部素材视频</option>
-            {videos.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name} (#{v.id.slice(0, 6)})
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="nle-controls">
+        <input
+          type="text"
+          className="nle-input"
+          style={{ width: 170 }}
+          value={query.q === "全部" ? "" : query.q}
+          onChange={(e) => {
+            const v = e.target.value;
+            onChange({ q: v.trim() === "" ? "全部" : v });
+          }}
+          placeholder="搜索目标，如 行人、汽车…"
+          aria-label="物体类别关键词"
+        />
 
-        <label className="control-group">
-          <span className="control-label">
-            <span>最低置信度</span>
-            <strong className="mono-tc" style={{ fontSize: "0.72rem" }}>
-              {query.minScore.toFixed(2)}
-            </strong>
-          </span>
+        <select
+          className="nle-select"
+          aria-label="来源视频"
+          value={query.videoId}
+          onChange={(e) => onChange({ videoId: e.target.value })}
+        >
+          <option value="ALL">全部素材</option>
+          {videos.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+
+        <label
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            fontSize: "0.76rem",
+            color: "var(--ink-muted)",
+          }}
+        >
+          <span>阈值</span>
           <input
             type="range"
-            className="studio-range"
+            className="nle-range"
             min={0.25}
             max={0.95}
             step={0.05}
             value={query.minScore}
             onChange={(e) => onChange({ minScore: Number(e.target.value) })}
           />
+          <span className="mono" style={{ color: "var(--ink-primary)", minWidth: "2.2rem" }}>
+            {query.minScore.toFixed(2)}
+          </span>
         </label>
 
-        <label className="control-group">
-          <span className="control-label">镜头长度</span>
-          <select
-            className="studio-select"
-            value={query.shot}
-            onChange={(e) => onChange({ shot: e.target.value as ShotFilter })}
-          >
-            <option value="all">全部镜头</option>
-            <option value="short">仅短镜头 (≤2s)</option>
-            <option value="normal">常规镜头 (&gt;2s)</option>
-          </select>
-        </label>
+        <select
+          className="nle-select"
+          aria-label="镜头长度"
+          value={query.shot}
+          onChange={(e) => onChange({ shot: e.target.value as ShotFilter })}
+        >
+          <option value="all">全部镜头</option>
+          <option value="short">短镜头 ≤2s</option>
+          <option value="normal">常规 &gt;2s</option>
+        </select>
 
-        <label className="control-group">
-          <span className="control-label">排序方式</span>
-          <select
-            className="studio-select"
-            value={query.sort}
-            onChange={(e) => onChange({ sort: e.target.value as SortMode })}
-          >
-            <option value="time">按视频时间顺序</option>
-            <option value="score_desc">按置信度从高到低</option>
-            <option value="duration_desc">按时长从长到短</option>
-            <option value="duration_asc">按短片段优先</option>
-          </select>
-        </label>
-      </div>
+        <select
+          className="nle-select"
+          aria-label="排序方式"
+          value={query.sort}
+          onChange={(e) => onChange({ sort: e.target.value as SortMode })}
+        >
+          <option value="time">时间顺序</option>
+          <option value="score_desc">置信度优先</option>
+          <option value="duration_desc">时长从长到短</option>
+          <option value="duration_asc">短镜头优先</option>
+        </select>
 
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.6rem",
-          marginTop: "0.75rem",
-          paddingTop: "0.65rem",
-          borderTop: "1px solid rgba(148,163,184,0.12)",
-          fontSize: "0.8rem",
-          color: "var(--text-muted)",
-        }}
-      >
-        <span>
-          共命中 <strong style={{ color: "#38BDF8" }}>{totalMatched}</strong> 个片段 ·
-          短镜头 (≤2s) <strong style={{ color: "#F59E0B" }}>{shortCount}</strong> 个 ·
-          平均置信度 <strong style={{ color: "#34D399" }}>{avgScore.toFixed(2)}</strong>
+        <span
+          className="mono"
+          style={{
+            fontSize: "0.74rem",
+            color: "var(--ink-muted)",
+            paddingLeft: "0.4rem",
+            borderLeft: "1px solid var(--rule-hairline)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          <strong style={{ color: "var(--accent-orange)" }}>{totalMatched}</strong> 段 · 短{" "}
+          {shortCount} · 均 {avgScore.toFixed(2)}
         </span>
-        <button type="button" className="btn btn-ghost" onClick={onReset} style={{ padding: "0.28rem 0.6rem", fontSize: "0.76rem" }}>
-          <RotateCcw size={13} />
-          重置筛选
+
+        <button
+          type="button"
+          className="action-link"
+          style={{ fontSize: "0.78rem", padding: "0.2rem 0" }}
+          onClick={onReset}
+        >
+          <RotateCcw size={12} />
+          重置
         </button>
       </div>
-    </motion.section>
+    </section>
   );
 }

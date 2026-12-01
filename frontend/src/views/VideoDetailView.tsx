@@ -1,7 +1,8 @@
-import { ArrowLeft, Film, Search } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { fetchVideoTimeline } from "../api/client";
 import type { ClipItem, TimelineResponse, VideoItem } from "../api/types";
+import { ActionLink } from "../components/ActionLink";
 import { ScrollableFilmstrip } from "../components/HorizontalFilmstrip";
 import { ScrollReveal } from "../components/ScrollReveal";
 import { VideoMonitor } from "../components/VideoMonitor";
@@ -15,8 +16,7 @@ interface VideoDetailViewProps {
 }
 
 /**
- * `/video/:id` 单视频深度剖析二级页面：
- * 全宽大监视器 + 多轨交互时间轴 + 底部横向胶片分镜卷轴。
+ * `/video/:id` 单视频剖析二级页：全宽黑框监视器 + 轨道时间轴 + 底部直角横滑画格条。
  */
 export function VideoDetailView({
   videoId,
@@ -66,73 +66,93 @@ export function VideoDetailView({
   const activeClip: ClipItem | null = activeIndex >= 0 ? clips[activeIndex] : null;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-      <div className="glass-panel detail-top-bar">
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onBackLibrary}
-          >
-            <ArrowLeft size={15} />
-            返回素材资产
-          </button>
+    <div className="page-wrap-fluid" style={{ paddingBottom: "3.5rem" }}>
+      <div className="detail-header-bar">
+        <div style={{ display: "flex", alignItems: "center", gap: "1.25rem", flexWrap: "wrap" }}>
+          <ActionLink variant="link" onClick={onBackLibrary}>
+            <ArrowLeft size={14} />
+            返回素材库
+          </ActionLink>
+
+          <span style={{ width: 1, height: 18, background: "var(--rule-hairline)" }} aria-hidden="true" />
+
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <Film size={16} color="#38BDF8" />
-              <strong style={{ fontSize: "1.05rem" }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: "0.7rem", flexWrap: "wrap" }}>
+              <h1 className="serif" style={{ margin: 0, fontSize: "1.3rem", fontWeight: 700 }}>
                 {timeline?.name ?? videoMeta?.name ?? videoId}
-              </strong>
-              <span className="mono-tc" style={{ fontSize: "0.72rem" }}>
+              </h1>
+              <span className="mono" style={{ fontSize: "0.74rem", color: "var(--ink-dim)" }}>
                 #{videoId.slice(0, 8)}
               </span>
               {videoMeta && (
-                <span className="badge badge-status-indexed">{videoMeta.status}</span>
+                <span className="status-inline mono" style={{ fontSize: "0.74rem" }}>
+                  <span className="status-dot" style={{ background: "var(--status-ok)" }} />
+                  {videoMeta.status}
+                </span>
               )}
             </div>
-            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>
-              总时长 {formatDuration(timeline?.duration ?? videoMeta?.duration ?? 0)} ·{" "}
+            <div className="mono" style={{ fontSize: "0.74rem", color: "var(--ink-muted)", marginTop: "0.2rem" }}>
+              片长 {formatDuration(timeline?.duration ?? videoMeta?.duration ?? 0)} · 检出{" "}
               {clips.length} 段
             </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
+        <ActionLink
+          variant="solid"
+          arrow="up-right"
           onClick={() => onOpenInWorkbench(videoId, activeClip?.key)}
         >
-          <Search size={15} />
-          在检索工作台打开
-        </button>
+          在工作台打开
+        </ActionLink>
       </div>
 
       {loading ? (
-        <div className="glass-panel" style={{ padding: "2.4rem", textAlign: "center", color: "var(--text-muted)" }}>
-          正在加载该视频的深度时间轴数据…
+        <div
+          className="mono"
+          style={{
+            border: "1px solid var(--rule-hairline)",
+            background: "var(--bg-surface)",
+            padding: "2.6rem",
+            textAlign: "center",
+            color: "var(--ink-muted)",
+            fontSize: "0.84rem",
+          }}
+        >
+          正在载入视频时间轴数据…
         </div>
       ) : error ? (
-        <div className="glass-panel" style={{ padding: "2rem", textAlign: "center", color: "#FDA4AF" }}>
+        <div
+          style={{
+            border: "1px solid var(--accent-red)",
+            background: "var(--bg-surface)",
+            padding: "2rem",
+            textAlign: "center",
+            color: "var(--accent-red)",
+          }}
+        >
           加载失败：{error}
         </div>
       ) : activeClip ? (
         <>
           <ScrollReveal mask>
-            <VideoMonitor
-              activeClip={activeClip}
-              activeIndex={activeIndex}
-              totalCount={clips.length}
-              timeline={timeline}
-              onPrev={() => {
-                if (activeIndex > 0) setActiveKey(clips[activeIndex - 1].key);
-              }}
-              onNext={() => {
-                if (activeIndex < clips.length - 1) {
-                  setActiveKey(clips[activeIndex + 1].key);
-                }
-              }}
-              onSelectFromTimeline={(clip) => setActiveKey(clip.key)}
-            />
+            <div style={{ border: "1px solid var(--rule-hairline)" }}>
+              <VideoMonitor
+                activeClip={activeClip}
+                activeIndex={activeIndex}
+                totalCount={clips.length}
+                timeline={timeline}
+                onPrev={() => {
+                  if (activeIndex > 0) setActiveKey(clips[activeIndex - 1].key);
+                }}
+                onNext={() => {
+                  if (activeIndex < clips.length - 1) {
+                    setActiveKey(clips[activeIndex + 1].key);
+                  }
+                }}
+                onSelectFromTimeline={(clip) => setActiveKey(clip.key)}
+              />
+            </div>
           </ScrollReveal>
 
           <ScrollReveal>
@@ -144,8 +164,16 @@ export function VideoDetailView({
           </ScrollReveal>
         </>
       ) : (
-        <div className="glass-panel" style={{ padding: "2.2rem", textAlign: "center", color: "var(--text-muted)" }}>
-          该视频暂无已检出片段，请先前往「素材资产」确认已完成索引。
+        <div
+          style={{
+            border: "1px solid var(--rule-hairline)",
+            background: "var(--bg-surface)",
+            padding: "2.4rem",
+            textAlign: "center",
+            color: "var(--ink-muted)",
+          }}
+        >
+          该视频暂无已检出片段，请返回素材库确认已完成分析。
         </div>
       )}
     </div>

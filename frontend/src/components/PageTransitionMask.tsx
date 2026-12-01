@@ -7,7 +7,7 @@ interface PageTransitionMaskProps {
 }
 
 /**
- * 路由切换遮罩展开转场容器（clip-path 擦除揭幕 + 顶部流光扫屏）。
+ * 直角遮罩擦除路由转场容器（无圆角、钨丝橙水平扫描细线）。
  */
 export function PageTransitionMask({
   routeKey,
@@ -20,29 +20,29 @@ export function PageTransitionMask({
         className="page-transition-shell"
         initial={{
           opacity: 0,
-          clipPath: "inset(0% 0% 10% 0% round 18px)",
-          y: 16,
+          clipPath: "inset(0% 0% 6% 0%)",
+          y: 10,
         }}
         animate={{
           opacity: 1,
-          clipPath: "inset(0% 0% 0% 0% round 0px)",
+          clipPath: "inset(0% 0% 0% 0%)",
           y: 0,
         }}
         exit={{
           opacity: 0,
-          clipPath: "inset(8% 0% 0% 0% round 18px)",
-          y: -12,
+          clipPath: "inset(4% 0% 0% 0%)",
+          y: -8,
         }}
         transition={{
-          duration: 0.36,
+          duration: 0.34,
           ease: [0.16, 1, 0.3, 1],
         }}
       >
         <motion.div
-          className="route-wipe-beam"
-          initial={{ top: "-4px", opacity: 0.9 }}
+          className="route-wipe-line"
+          initial={{ top: "0%", opacity: 0.9 }}
           animate={{ top: "100%", opacity: 0 }}
-          transition={{ duration: 0.45, ease: "easeOut" }}
+          transition={{ duration: 0.46, ease: [0.16, 1, 0.3, 1] }}
           aria-hidden="true"
         />
         {children}

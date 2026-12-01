@@ -8,7 +8,7 @@ import {
   uploadVideos,
 } from "./api/client";
 import type { ClipItem, ClipsQueryParams, LibrarySummary, VideoItem } from "./api/types";
-import { AmbientBackground } from "./components/AmbientBackground";
+import { FilmGrain } from "./components/FilmGrain";
 import type { StreamProgressState } from "./components/IndexEnginePanel";
 import { IntroCurtain } from "./components/IntroCurtain";
 import { PageTransitionMask } from "./components/PageTransitionMask";
@@ -184,14 +184,14 @@ function AppShell() {
           pushToast({
             kind: "error",
             title: `索引完成：成功 ${ev.ok_count} 条，失败 ${ev.error_count} 条`,
-            detail: `耗时 ${ev.elapsed.toFixed(1)}s，可在下方素材卡片查看失败详情。`,
+            detail: `耗时 ${ev.elapsed.toFixed(1)}s，可在素材编目列表查看详情。`,
           });
         } else {
           pushToast({
             kind: "success",
             title: `已完成 ${ev.ok_count} 条素材索引（耗时 ${ev.elapsed.toFixed(1)}s）`,
-            detail: `共检出 ${ev.summary.total_clips} 个命中片段，可立即前往检索工作台。`,
-            actionLabel: "立即前往检索",
+            detail: `共检出 ${ev.summary.total_clips} 个命中片段，可前往检索工作台。`,
+            actionLabel: "进入工作台",
             onAction: () => navigate("/workbench"),
           });
         }
@@ -200,7 +200,7 @@ function AppShell() {
       setStreamState((prev) => ({ ...prev, running: false }));
       pushToast({
         kind: "error",
-        title: "索引过程异常中断",
+        title: "分析过程异常中断",
         detail: err instanceof Error ? err.message : String(err),
       });
     });
@@ -219,7 +219,7 @@ function AppShell() {
   return (
     <>
       <IntroCurtain />
-      <AmbientBackground scanning={streamState.running} />
+      <FilmGrain scanning={streamState.running} />
       <ToastCenter toasts={toasts} onDismiss={dismissToast} />
 
       <div className="app-shell">
@@ -232,7 +232,7 @@ function AppShell() {
           }}
         />
 
-        <main className="app-container" style={{ paddingTop: "0.35rem" }}>
+        <main>
           <PageTransitionMask routeKey={path}>
             {routeName === "home" && (
               <HomeShowcaseView
@@ -264,7 +264,6 @@ function AppShell() {
               <MediaLibraryView
                 summary={summary}
                 videos={videos}
-                featuredClips={featuredClips}
                 runningVideoId={runningVideoId}
                 uploadBusy={uploadBusy}
                 hz={hz}
@@ -281,7 +280,6 @@ function AppShell() {
                   navigate("/workbench");
                 }}
                 onOpenDetail={(vid) => navigate(`/video/${encodeURIComponent(vid)}`)}
-                onSelectFeaturedClip={openClipInWorkbench}
               />
             )}
 
