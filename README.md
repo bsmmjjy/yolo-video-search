@@ -28,7 +28,7 @@ npm.cmd --prefix frontend run build
 
 课程演示可上传 [Blender 原创合辑](demo/blender/studio-reel.mp4)，建索引后依次检索“瓶子”“椅子”“自行车”。三类物体各占三秒。[可编辑场景、检索结果和真实照片微调对照](demo/blender/README.md)
 
-前端开发时可另开终端运行 `npm.cmd --prefix frontend run dev`，Vite 会将 API 请求转给 8000 端口。原 Streamlit 界面仍可用 `.\.venv\Scripts\python -m streamlit run app.py` 启动。两种界面默认共用仓库下的 `.local/` 素材库。
+前端开发时可另开终端运行 `npm.cmd --prefix frontend run dev`，Vite 会将 API 请求转给 8000 端口。视频和索引默认保存在仓库的 `.local/` 目录。
 
 ## 实现
 
@@ -37,7 +37,7 @@ npm.cmd --prefix frontend run build
 | scripts/prepare_kitti.py、evaluate.py | 获取和转换样例、生成真实时间段、分别运行开发集与留出评测 |
 | detector.py | OpenCV 解码、按时间采样、YOLOv8n ONNX 推理、同类非极大值抑制、代表帧绘制 |
 | indexer.py | 合并同类命中、容忍可配置的连续漏检、记录最高置信度代表帧 |
-| app.py、preview.py | 查询、结果卡片、精确剪出命中段供预览，原片播放器定位到起点所在整秒 |
+| web_server.py、preview.py、marked_video.py | 检索接口、命中片段剪取和目标框视频预览 |
 | storage.py | 素材编号、去重、SQLite 检索、事务重建，分析失败后保留上次成功的索引 |
 
 前端可继续使用 `connect(home)`、`ingest(db, home, name, stream)`、`build(db, video_id, detector, hz, misses)` 和 `search(db, label)`。检索类别传入 `person` 或 `car`，结果中的 `start`、`end`、`peak` 单位均为秒，`thumb` 为 JPEG 字节。旧索引首次打开时显示“待更新”，点击现有的索引按钮即可重建。
